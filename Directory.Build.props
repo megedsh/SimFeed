@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <!-- .NET 8 matches the SDKs already installed. Change this one line to move to .NET 10. -->
+    <AppFramework>net8.0</AppFramework>
+    <!-- EcsSharp uses System.Threading.Channels 11, which warns on .NET 8. The warning goes away on .NET 10. -->
+    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+    <LangVersion>12</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Authors>megedsh</Authors>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+</Project>

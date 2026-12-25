@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- Only the video of one camera, to put in another page or in a WebView: player.html#world=...&mount=... -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SimFeed camera</title>
+  <link rel="icon" href="data:,">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0d0f12; color: #cfd6de; font: 15px system-ui, sans-serif; overflow: hidden; }
+    video { width: 100%; height: 100%; display: block; object-fit: contain; }
+    p { position: absolute; inset: 0; margin: 0; padding: 1rem; display: grid; place-items: center; text-align: center; }
+    p:empty { display: none; }
+  </style>
+</head>
+<body>
+  <video id="video" muted playsinline></video>
+  <p id="message"></p>
+  <script type="module">
+    import { SimFeedClient, VideoPlayer } from './simfeed/index.js';
+    const message = document.getElementById('message');
+    let player;
+    async function open() {
+      player?.stop();
+      const at = new URLSearchParams(location.hash.slice(1));
+      if (!at.get('mount')) return;
+      try {
+        const mount = await new SimFeedClient().mount(at.get('world'), at.get('mount'));
+        player = new VideoPlayer(document.getElementById('video'), mount.streams.webRtc, (state, reason) => {
+          message.textContent = { connecting: 'Starting the camera…', playing: '', stopped: '', waiting: `${reason} Trying again.` }[state];
+        });
+      } catch (e) { message.textContent = e.message; }
+    }
+    addEventListener('hashchange', open);
+
+    // Inside a WebView2, the program around this page moves the camera. It gets what the mouse does: right and down in
+    // widths of the picture, and steps to zoom in. For a double-click it gets where it is, from 0, 0 to 1, 1.
+    const host = window.chrome?.webview;
+    if (host) {
+      const video = document.getElementById('video');
+      const width = () => Math.max(1, Math.min(video.clientWidth, video.clientHeight * (video.videoWidth / video.videoHeight || 16 / 9)));
+      let grip;
+      video.style.cursor = 'move';
+      video.onpointerdown = e => {
+        if (e.button !== 0) return;
+        video.setPointerCapture(e.pointerId);
+        grip = { x: e.clientX, y: e.clientY };
+      };
+      video.onpointermove = e => {
+        // A click is never quite still, and must not turn a camera that tracks something.
+        if (!grip || !grip.moving && Math.hypot(e.clientX - grip.x, e.clientY - grip.y) < 4) return;
+        host.postMessage([(e.clientX - grip.x) / width(), (e.clientY - grip.y) / width(), 0]);
+        grip = { x: e.clientX, y: e.clientY, moving: true };
+      };
+      video.ondblclick = e => {
+        const w = width(), h = w * (video.videoHeight / video.videoWidth || 9 / 16);
+        host.postMessage([(e.offsetX - (video.clientWidth - w) / 2) / w, (e.offsetY - (video.clientHeight - h) / 2) / h]);
+      };
+      video.onpointerup = video.onpointercancel = () => { grip = undefined; };
+      video.addEventListener('wheel', e => {
+        e.preventDefault();
+        host.postMessage([0, 0, -e.deltaY / 100]);
+      }, { passive: false });
+    }
+    void open();
+  </script>
+</body>
+</html>

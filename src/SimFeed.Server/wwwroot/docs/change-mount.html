@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Change, read or remove a mount - SimFeed API</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<main>
+  <nav><a href="index.html">SimFeed API</a></nav>
+  <h1>Change, read or remove a mount</h1>
+  <p>Only the fields that you send change. To move a mount often, use <a href="live.html">telemetry</a> instead.</p>
+  <code class="address"><b>PATCH</b> /api/worlds/{world}/mounts/{id}</code>
+  <code class="address"><b>GET</b> /api/worlds/{world}/mounts/{id}</code>
+  <code class="address"><b>GET</b> /api/worlds/{world}/mounts</code>
+  <code class="address"><b>DELETE</b> /api/worlds/{world}/mounts/{id}</code>
+
+  <h2>Fields of PATCH</h2>
+  <p>None is mandatory, but the quality <code>custom</code> needs <code>video</code>.</p>
+  <table class="fields">
+    <thead><tr><th>Field</th><th>Mandatory</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>coordinates</code></td><td>No</td><td>The new place: <code>[longitude, latitude, altitude]</code>.</td></tr>
+      <tr><td><code>orientation</code></td><td>No</td><td>The new <code>heading</code>, <code>pitch</code> and <code>roll</code>. Send all three: one that you leave out becomes 0.</td></tr>
+      <tr><td><code>name</code></td><td>No</td><td>A new human-readable name, such as "South gate camera".</td></tr>
+      <tr><td><code>quality</code></td><td>No</td><td><code>low</code>, <code>medium</code>, <code>high</code> or <code>custom</code>. A running video changes at once, but some RTSP players have to connect again.</td></tr>
+      <tr><td><code>video</code></td><td>With <code>custom</code></td><td>Your own numbers, only for the quality <code>custom</code>, as in <a href="add-mount.html">Add a mount</a>.</td></tr>
+    </tbody>
+  </table>
+  <p>The limits for pan, tilt and zoom cannot change. Add the mount again for others. The camera has <a href="point-camera.html">its own message</a>.</p>
+
+  <h2>Video settings of your own</h2>
+<pre tabindex="0"><code>{
+  "quality": "custom",
+  "video": { "width": 800, "height": 600, "frameRate": 20, "bitrateKbps": 2000 }
+}</code></pre>
+
+  <h2>Message and picture</h2>
+  <p>The map shows where the camera is, and in blue the sector that it sees.</p>
+
+  <section class="example">
+    <div>
+      <h3>Before</h3>
+<pre tabindex="0"><code>{
+  "id": "cam",
+  "coordinates": [9.520843, 47.14069, 523.8],
+  "orientation": { "heading": 105 },
+  "camera": { "tilt": -14, "fieldOfView": 35 }
+}</code></pre>
+      <p>The mount as it was added.</p>
+      <img class="map" src="images/map-change-mount-before.jpg" width="880" height="440" alt="Map with the camera and the sector that it sees">
+    </div>
+    <img src="images/change-mount-before.jpg" width="960" height="540" alt="A red car on a road, seen from the front">
+  </section>
+
+  <section class="example">
+    <div>
+      <h3>Another place, higher and nose down</h3>
+<pre tabindex="0"><code>{
+<mark>  "coordinates": [9.520988, 47.140515, 528.8],
+  "orientation": { "heading": 20, "pitch": -20 }</mark>
+}</code></pre>
+      <p>The mount is on the other side of the car and 5 metres higher. The camera keeps its own tilt of -14 on top of the pitch.</p>
+      <img class="map" src="images/map-change-mount-after.jpg" width="880" height="440" alt="Map with the camera and the sector that it sees">
+    </div>
+    <img src="images/change-mount-after.jpg" width="960" height="540" alt="The same car from behind and above">
+  </section>
+
+  <h2>Answer</h2>
+  <ul>
+    <li><code>PATCH</code> and <code>GET</code> answer <code>200</code> with the whole mount. Its <code>quality</code> is <code>custom</code> only when the numbers in <code>video</code> are not those of another one. Without an id, <code>GET</code> answers with a list of them all.</li>
+    <li><code>DELETE</code> answers <code>204</code> and ends the video.</li>
+    <li><code>404</code> when there is no such world or mount, and <code>400</code> when a value is not allowed, with <code>custom</code> but no <code>video</code>, or with <code>video</code> and another quality.</li>
+  </ul>
+</main>
+</body>
+</html>

@@ -1,0 +1,193 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimFeed.Contracts", "src\SimFeed.Contracts\SimFeed.Contracts.csproj", "{C8060565-A264-481A-A641-00CBB8E2483D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimFeed.Engine", "src\SimFeed.Engine\SimFeed.Engine.csproj", "{15CC00C0-2F46-4E23-B6CA-7263ECBD7788}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimFeed.Server", "src\SimFeed.Server\SimFeed.Server.csproj", "{6ABB7893-B8F8-4A9A-920B-BAB11D958EEE}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimFeed.Client", "src\SimFeed.Client\SimFeed.Client.csproj", "{7750AB78-A615-4A34-B81F-8AAB572E0A94}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{07C2787E-EAC7-C090-1BA3-A61EC2A24D84}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ContractGenerator", "tools\ContractGenerator\ContractGenerator.csproj", "{44EF78CE-78F0-4D7C-8566-2D47F0EAB2A7}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimFeed.Tests", "tests\SimFeed.Tests\SimFeed.Tests.csproj", "{5479ADF5-E8FF-4DA1-AD54-3666DF6EA2E1}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "clients", "clients", "{9123F88B-E531-3118-42D7-ED8CEF4BD00E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SimFeed.Tester", "clients\SimFeed.Tester\SimFeed.Tester.csproj", "{AEE7F865-5967-4EE9-AA39-41BBBE6A410B}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "docs", "docs", "{5B0C7A52-6E0B-4B39-9C7E-2D7B0A5F41D3}"
+	ProjectSection(SolutionItems) = preProject
+		src\SimFeed.Server\wwwroot\docs\add-entity.html = src\SimFeed.Server\wwwroot\docs\add-entity.html
+		src\SimFeed.Server\wwwroot\docs\add-mount.html = src\SimFeed.Server\wwwroot\docs\add-mount.html
+		src\SimFeed.Server\wwwroot\docs\camera-overlays.html = src\SimFeed.Server\wwwroot\docs\camera-overlays.html
+		src\SimFeed.Server\wwwroot\docs\change-entity.html = src\SimFeed.Server\wwwroot\docs\change-entity.html
+		src\SimFeed.Server\wwwroot\docs\change-mount.html = src\SimFeed.Server\wwwroot\docs\change-mount.html
+		src\SimFeed.Server\wwwroot\docs\docs.css = src\SimFeed.Server\wwwroot\docs\docs.css
+		src\SimFeed.Server\wwwroot\docs\entity-overlays.html = src\SimFeed.Server\wwwroot\docs\entity-overlays.html
+		src\SimFeed.Server\wwwroot\docs\index.html = src\SimFeed.Server\wwwroot\docs\index.html
+		src\SimFeed.Server\wwwroot\docs\live.html = src\SimFeed.Server\wwwroot\docs\live.html
+		src\SimFeed.Server\wwwroot\docs\point-camera.html = src\SimFeed.Server\wwwroot\docs\point-camera.html
+		src\SimFeed.Server\wwwroot\docs\server.html = src\SimFeed.Server\wwwroot\docs\server.html
+		src\SimFeed.Server\wwwroot\docs\track.html = src\SimFeed.Server\wwwroot\docs\track.html
+		src\SimFeed.Server\wwwroot\docs\video.html = src\SimFeed.Server\wwwroot\docs\video.html
+		src\SimFeed.Server\wwwroot\docs\worlds.html = src\SimFeed.Server\wwwroot\docs\worlds.html
+	EndProjectSection
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "images", "images", "{8E1F3C64-90B7-4F0A-B1D5-6C4A9E72D0F8}"
+	ProjectSection(SolutionItems) = preProject
+		src\SimFeed.Server\wwwroot\docs\images\add-entity-heading-color.jpg = src\SimFeed.Server\wwwroot\docs\images\add-entity-heading-color.jpg
+		src\SimFeed.Server\wwwroot\docs\images\add-entity-minimum.jpg = src\SimFeed.Server\wwwroot\docs\images\add-entity-minimum.jpg
+		src\SimFeed.Server\wwwroot\docs\images\add-entity-two-colors.jpg = src\SimFeed.Server\wwwroot\docs\images\add-entity-two-colors.jpg
+		src\SimFeed.Server\wwwroot\docs\images\add-mount-camera.jpg = src\SimFeed.Server\wwwroot\docs\images\add-mount-camera.jpg
+		src\SimFeed.Server\wwwroot\docs\images\add-mount-minimum.jpg = src\SimFeed.Server\wwwroot\docs\images\add-mount-minimum.jpg
+		src\SimFeed.Server\wwwroot\docs\images\camera-before.jpg = src\SimFeed.Server\wwwroot\docs\images\camera-before.jpg
+		src\SimFeed.Server\wwwroot\docs\images\camera-overlay-hud.jpg = src\SimFeed.Server\wwwroot\docs\images\camera-overlay-hud.jpg
+		src\SimFeed.Server\wwwroot\docs\images\camera-overlay-text.jpg = src\SimFeed.Server\wwwroot\docs\images\camera-overlay-text.jpg
+		src\SimFeed.Server\wwwroot\docs\images\camera-white-hot.jpg = src\SimFeed.Server\wwwroot\docs\images\camera-white-hot.jpg
+		src\SimFeed.Server\wwwroot\docs\images\camera-zoom.jpg = src\SimFeed.Server\wwwroot\docs\images\camera-zoom.jpg
+		src\SimFeed.Server\wwwroot\docs\images\change-entity-after.jpg = src\SimFeed.Server\wwwroot\docs\images\change-entity-after.jpg
+		src\SimFeed.Server\wwwroot\docs\images\change-entity-before.jpg = src\SimFeed.Server\wwwroot\docs\images\change-entity-before.jpg
+		src\SimFeed.Server\wwwroot\docs\images\change-mount-after.jpg = src\SimFeed.Server\wwwroot\docs\images\change-mount-after.jpg
+		src\SimFeed.Server\wwwroot\docs\images\change-mount-before.jpg = src\SimFeed.Server\wwwroot\docs\images\change-mount-before.jpg
+		src\SimFeed.Server\wwwroot\docs\images\entity-overlay-box.jpg = src\SimFeed.Server\wwwroot\docs\images\entity-overlay-box.jpg
+		src\SimFeed.Server\wwwroot\docs\images\entity-overlay-text.jpg = src\SimFeed.Server\wwwroot\docs\images\entity-overlay-text.jpg
+		src\SimFeed.Server\wwwroot\docs\images\entity-overlay-velocity.jpg = src\SimFeed.Server\wwwroot\docs\images\entity-overlay-velocity.jpg
+		src\SimFeed.Server\wwwroot\docs\images\map-add-mount-camera.jpg = src\SimFeed.Server\wwwroot\docs\images\map-add-mount-camera.jpg
+		src\SimFeed.Server\wwwroot\docs\images\map-add-mount-minimum.jpg = src\SimFeed.Server\wwwroot\docs\images\map-add-mount-minimum.jpg
+		src\SimFeed.Server\wwwroot\docs\images\map-camera-before.jpg = src\SimFeed.Server\wwwroot\docs\images\map-camera-before.jpg
+		src\SimFeed.Server\wwwroot\docs\images\map-camera-overlay-hud.jpg = src\SimFeed.Server\wwwroot\docs\images\map-camera-overlay-hud.jpg
+		src\SimFeed.Server\wwwroot\docs\images\map-camera-overlay-text.jpg = src\SimFeed.Server\wwwroot\docs\images\map-camera-overlay-text.jpg
+		src\SimFeed.Server\wwwroot\docs\images\map-camera-zoom.jpg = src\SimFeed.Server\wwwroot\docs\images\map-camera-zoom.jpg
+		src\SimFeed.Server\wwwroot\docs\images\map-change-mount-after.jpg = src\SimFeed.Server\wwwroot\docs\images\map-change-mount-after.jpg
+		src\SimFeed.Server\wwwroot\docs\images\map-change-mount-before.jpg = src\SimFeed.Server\wwwroot\docs\images\map-change-mount-before.jpg
+		src\SimFeed.Server\wwwroot\docs\images\map-track-after.jpg = src\SimFeed.Server\wwwroot\docs\images\map-track-after.jpg
+		src\SimFeed.Server\wwwroot\docs\images\map-track-before.jpg = src\SimFeed.Server\wwwroot\docs\images\map-track-before.jpg
+		src\SimFeed.Server\wwwroot\docs\images\map-weather-clear.jpg = src\SimFeed.Server\wwwroot\docs\images\map-weather-clear.jpg
+		src\SimFeed.Server\wwwroot\docs\images\snapshot.jpg = src\SimFeed.Server\wwwroot\docs\images\snapshot.jpg
+		src\SimFeed.Server\wwwroot\docs\images\telemetry-after.jpg = src\SimFeed.Server\wwwroot\docs\images\telemetry-after.jpg
+		src\SimFeed.Server\wwwroot\docs\images\telemetry-before.jpg = src\SimFeed.Server\wwwroot\docs\images\telemetry-before.jpg
+		src\SimFeed.Server\wwwroot\docs\images\track-after.jpg = src\SimFeed.Server\wwwroot\docs\images\track-after.jpg
+		src\SimFeed.Server\wwwroot\docs\images\track-before.jpg = src\SimFeed.Server\wwwroot\docs\images\track-before.jpg
+		src\SimFeed.Server\wwwroot\docs\images\weather-clear.jpg = src\SimFeed.Server\wwwroot\docs\images\weather-clear.jpg
+		src\SimFeed.Server\wwwroot\docs\images\weather-clouds.jpg = src\SimFeed.Server\wwwroot\docs\images\weather-clouds.jpg
+	EndProjectSection
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Debug|x64 = Debug|x64
+		Debug|x86 = Debug|x86
+		Release|Any CPU = Release|Any CPU
+		Release|x64 = Release|x64
+		Release|x86 = Release|x86
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{C8060565-A264-481A-A641-00CBB8E2483D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C8060565-A264-481A-A641-00CBB8E2483D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C8060565-A264-481A-A641-00CBB8E2483D}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C8060565-A264-481A-A641-00CBB8E2483D}.Debug|x64.Build.0 = Debug|Any CPU
+		{C8060565-A264-481A-A641-00CBB8E2483D}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C8060565-A264-481A-A641-00CBB8E2483D}.Debug|x86.Build.0 = Debug|Any CPU
+		{C8060565-A264-481A-A641-00CBB8E2483D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C8060565-A264-481A-A641-00CBB8E2483D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C8060565-A264-481A-A641-00CBB8E2483D}.Release|x64.ActiveCfg = Release|Any CPU
+		{C8060565-A264-481A-A641-00CBB8E2483D}.Release|x64.Build.0 = Release|Any CPU
+		{C8060565-A264-481A-A641-00CBB8E2483D}.Release|x86.ActiveCfg = Release|Any CPU
+		{C8060565-A264-481A-A641-00CBB8E2483D}.Release|x86.Build.0 = Release|Any CPU
+		{15CC00C0-2F46-4E23-B6CA-7263ECBD7788}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{15CC00C0-2F46-4E23-B6CA-7263ECBD7788}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{15CC00C0-2F46-4E23-B6CA-7263ECBD7788}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{15CC00C0-2F46-4E23-B6CA-7263ECBD7788}.Debug|x64.Build.0 = Debug|Any CPU
+		{15CC00C0-2F46-4E23-B6CA-7263ECBD7788}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{15CC00C0-2F46-4E23-B6CA-7263ECBD7788}.Debug|x86.Build.0 = Debug|Any CPU
+		{15CC00C0-2F46-4E23-B6CA-7263ECBD7788}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{15CC00C0-2F46-4E23-B6CA-7263ECBD7788}.Release|Any CPU.Build.0 = Release|Any CPU
+		{15CC00C0-2F46-4E23-B6CA-7263ECBD7788}.Release|x64.ActiveCfg = Release|Any CPU
+		{15CC00C0-2F46-4E23-B6CA-7263ECBD7788}.Release|x64.Build.0 = Release|Any CPU
+		{15CC00C0-2F46-4E23-B6CA-7263ECBD7788}.Release|x86.ActiveCfg = Release|Any CPU
+		{15CC00C0-2F46-4E23-B6CA-7263ECBD7788}.Release|x86.Build.0 = Release|Any CPU
+		{6ABB7893-B8F8-4A9A-920B-BAB11D958EEE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6ABB7893-B8F8-4A9A-920B-BAB11D958EEE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6ABB7893-B8F8-4A9A-920B-BAB11D958EEE}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6ABB7893-B8F8-4A9A-920B-BAB11D958EEE}.Debug|x64.Build.0 = Debug|Any CPU
+		{6ABB7893-B8F8-4A9A-920B-BAB11D958EEE}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{6ABB7893-B8F8-4A9A-920B-BAB11D958EEE}.Debug|x86.Build.0 = Debug|Any CPU
+		{6ABB7893-B8F8-4A9A-920B-BAB11D958EEE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6ABB7893-B8F8-4A9A-920B-BAB11D958EEE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6ABB7893-B8F8-4A9A-920B-BAB11D958EEE}.Release|x64.ActiveCfg = Release|Any CPU
+		{6ABB7893-B8F8-4A9A-920B-BAB11D958EEE}.Release|x64.Build.0 = Release|Any CPU
+		{6ABB7893-B8F8-4A9A-920B-BAB11D958EEE}.Release|x86.ActiveCfg = Release|Any CPU
+		{6ABB7893-B8F8-4A9A-920B-BAB11D958EEE}.Release|x86.Build.0 = Release|Any CPU
+		{7750AB78-A615-4A34-B81F-8AAB572E0A94}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7750AB78-A615-4A34-B81F-8AAB572E0A94}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7750AB78-A615-4A34-B81F-8AAB572E0A94}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{7750AB78-A615-4A34-B81F-8AAB572E0A94}.Debug|x64.Build.0 = Debug|Any CPU
+		{7750AB78-A615-4A34-B81F-8AAB572E0A94}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{7750AB78-A615-4A34-B81F-8AAB572E0A94}.Debug|x86.Build.0 = Debug|Any CPU
+		{7750AB78-A615-4A34-B81F-8AAB572E0A94}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7750AB78-A615-4A34-B81F-8AAB572E0A94}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7750AB78-A615-4A34-B81F-8AAB572E0A94}.Release|x64.ActiveCfg = Release|Any CPU
+		{7750AB78-A615-4A34-B81F-8AAB572E0A94}.Release|x64.Build.0 = Release|Any CPU
+		{7750AB78-A615-4A34-B81F-8AAB572E0A94}.Release|x86.ActiveCfg = Release|Any CPU
+		{7750AB78-A615-4A34-B81F-8AAB572E0A94}.Release|x86.Build.0 = Release|Any CPU
+		{44EF78CE-78F0-4D7C-8566-2D47F0EAB2A7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{44EF78CE-78F0-4D7C-8566-2D47F0EAB2A7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{44EF78CE-78F0-4D7C-8566-2D47F0EAB2A7}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{44EF78CE-78F0-4D7C-8566-2D47F0EAB2A7}.Debug|x64.Build.0 = Debug|Any CPU
+		{44EF78CE-78F0-4D7C-8566-2D47F0EAB2A7}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{44EF78CE-78F0-4D7C-8566-2D47F0EAB2A7}.Debug|x86.Build.0 = Debug|Any CPU
+		{44EF78CE-78F0-4D7C-8566-2D47F0EAB2A7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{44EF78CE-78F0-4D7C-8566-2D47F0EAB2A7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{44EF78CE-78F0-4D7C-8566-2D47F0EAB2A7}.Release|x64.ActiveCfg = Release|Any CPU
+		{44EF78CE-78F0-4D7C-8566-2D47F0EAB2A7}.Release|x64.Build.0 = Release|Any CPU
+		{44EF78CE-78F0-4D7C-8566-2D47F0EAB2A7}.Release|x86.ActiveCfg = Release|Any CPU
+		{44EF78CE-78F0-4D7C-8566-2D47F0EAB2A7}.Release|x86.Build.0 = Release|Any CPU
+		{5479ADF5-E8FF-4DA1-AD54-3666DF6EA2E1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5479ADF5-E8FF-4DA1-AD54-3666DF6EA2E1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5479ADF5-E8FF-4DA1-AD54-3666DF6EA2E1}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5479ADF5-E8FF-4DA1-AD54-3666DF6EA2E1}.Debug|x64.Build.0 = Debug|Any CPU
+		{5479ADF5-E8FF-4DA1-AD54-3666DF6EA2E1}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{5479ADF5-E8FF-4DA1-AD54-3666DF6EA2E1}.Debug|x86.Build.0 = Debug|Any CPU
+		{5479ADF5-E8FF-4DA1-AD54-3666DF6EA2E1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5479ADF5-E8FF-4DA1-AD54-3666DF6EA2E1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5479ADF5-E8FF-4DA1-AD54-3666DF6EA2E1}.Release|x64.ActiveCfg = Release|Any CPU
+		{5479ADF5-E8FF-4DA1-AD54-3666DF6EA2E1}.Release|x64.Build.0 = Release|Any CPU
+		{5479ADF5-E8FF-4DA1-AD54-3666DF6EA2E1}.Release|x86.ActiveCfg = Release|Any CPU
+		{5479ADF5-E8FF-4DA1-AD54-3666DF6EA2E1}.Release|x86.Build.0 = Release|Any CPU
+		{AEE7F865-5967-4EE9-AA39-41BBBE6A410B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AEE7F865-5967-4EE9-AA39-41BBBE6A410B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AEE7F865-5967-4EE9-AA39-41BBBE6A410B}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{AEE7F865-5967-4EE9-AA39-41BBBE6A410B}.Debug|x64.Build.0 = Debug|Any CPU
+		{AEE7F865-5967-4EE9-AA39-41BBBE6A410B}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{AEE7F865-5967-4EE9-AA39-41BBBE6A410B}.Debug|x86.Build.0 = Debug|Any CPU
+		{AEE7F865-5967-4EE9-AA39-41BBBE6A410B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AEE7F865-5967-4EE9-AA39-41BBBE6A410B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AEE7F865-5967-4EE9-AA39-41BBBE6A410B}.Release|x64.ActiveCfg = Release|Any CPU
+		{AEE7F865-5967-4EE9-AA39-41BBBE6A410B}.Release|x64.Build.0 = Release|Any CPU
+		{AEE7F865-5967-4EE9-AA39-41BBBE6A410B}.Release|x86.ActiveCfg = Release|Any CPU
+		{AEE7F865-5967-4EE9-AA39-41BBBE6A410B}.Release|x86.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{8E1F3C64-90B7-4F0A-B1D5-6C4A9E72D0F8} = {5B0C7A52-6E0B-4B39-9C7E-2D7B0A5F41D3}
+		{C8060565-A264-481A-A641-00CBB8E2483D} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{15CC00C0-2F46-4E23-B6CA-7263ECBD7788} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{6ABB7893-B8F8-4A9A-920B-BAB11D958EEE} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{7750AB78-A615-4A34-B81F-8AAB572E0A94} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{44EF78CE-78F0-4D7C-8566-2D47F0EAB2A7} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
+		{5479ADF5-E8FF-4DA1-AD54-3666DF6EA2E1} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{AEE7F865-5967-4EE9-AA39-41BBBE6A410B} = {9123F88B-E531-3118-42D7-ED8CEF4BD00E}
+	EndGlobalSection
+EndGlobal

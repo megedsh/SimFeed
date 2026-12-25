@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ground height, map tiles and status - SimFeed API</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<main>
+  <nav><a href="index.html">SimFeed API</a></nav>
+  <h1>Ground height, map tiles and status</h1>
+  <p>What the server knows about a place, and about itself.</p>
+  <code class="address"><b>GET</b> /api/terrain?latitude=47.14&longitude=9.52</code>
+  <code class="address"><b>GET</b> /api/tiles/{kind}/{z}/{x}/{y}</code>
+  <code class="address"><b>GET</b> /api/status</code>
+
+  <h2>Ground height</h2>
+  <p>Use <code>groundAltitude</code> for the altitude in coordinates.</p>
+  <table class="fields">
+    <thead><tr><th>Field</th><th>Mandatory</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>latitude</code></td><td class="yes">Yes</td><td>Degrees, -85 to 85.</td></tr>
+      <tr><td><code>longitude</code></td><td class="yes">Yes</td><td>Degrees, -180 to 180.</td></tr>
+    </tbody>
+  </table>
+
+<pre tabindex="0"><code>{
+<mark>  "groundAltitude": 520.1,</mark>
+  "groundAboveSeaLevel": 473.1,
+  "geoidUndulation": 47.1
+}</code></pre>
+
+  <p><code>400</code> when a value is missing or not allowed, and <code>503</code> when the ground height is not known now.</p>
+
+  <h2>Map tiles</h2>
+  <p>For a map in your own application, from the store that the server keeps for itself. Show the credit of the source on such a map.</p>
+  <table class="fields">
+    <thead><tr><th>Field</th><th>Mandatory</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>kind</code></td><td class="yes">Yes</td><td><code>map</code> for vector tiles, or <code>streets</code> for pictures (PNG).</td></tr>
+      <tr><td><code>z</code>, <code>x</code>, <code>y</code></td><td class="yes">Yes</td><td>The tile, with the usual numbers of web maps. <code>z</code> is 0 to 22.</td></tr>
+    </tbody>
+  </table>
+  <p><code>404</code> when there is no such tile, and <code>503</code> when no source answers or too many requests wait.</p>
+
+  <h2>Status</h2>
+  <p>The load of the server and its videos. The most useful fields:</p>
+  <table class="plain">
+    <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>renderLoad</code></td><td>Share of the time in use, 0 to 1</td></tr>
+      <tr><td><code>atLimit</code></td><td><code>true</code> when new videos are refused</td></tr>
+      <tr><td><code>qualityReduction</code></td><td>0 is full quality. Higher means that the server draws less to keep up</td></tr>
+      <tr><td><code>activeStreams</code>, <code>maxActiveStreams</code></td><td>How many videos run, and how many can</td></tr>
+      <tr><td><code>streams</code></td><td>For each video: <code>mountName</code>, <code>viewers</code>, <code>framesPerSecond</code> and more</td></tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

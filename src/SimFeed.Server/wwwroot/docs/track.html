@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Track an entity - SimFeed API</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<main>
+  <nav><a href="index.html">SimFeed API</a></nav>
+  <h1>Track an entity</h1>
+  <p>The server turns the camera so that an entity stays in the middle of the picture, while the entity, the mount or both move.</p>
+  <code class="address"><b>PUT</b> /api/worlds/{world}/mounts/{id}/tracking</code>
+  <code class="address"><b>DELETE</b> /api/worlds/{world}/mounts/{id}/tracking</code>
+
+  <h2>Fields of PUT</h2>
+  <p>Send either <code>entityId</code>, or both <code>x</code> and <code>y</code>.</p>
+  <table class="fields">
+    <thead><tr><th>Field</th><th>Mandatory</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>entityId</code></td><td class="yes">Yes, or x and y</td><td>The entity to track.</td></tr>
+      <tr><td><code>x</code>, <code>y</code></td><td class="yes">Yes, or entityId</td><td>A place in the video, such as where the user clicked: from 0, 0 in the upper left corner to 1, 1 in the lower right one. The entity there is tracked. Somebody has to be watching the video.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Message and picture</h2>
+  <p>The map shows where the camera is, and in blue the sector that it sees.</p>
+
+  <section class="example">
+    <div>
+      <h3>Before</h3>
+<pre tabindex="0"><code>PATCH .../mounts/cam/camera
+
+{ "pan": -6, "tilt": 10 }</code></pre>
+      <p>The camera points past the plane.</p>
+      <img class="map" src="images/map-track-before.jpg" width="880" height="440" alt="Map with the camera and the sector that it sees">
+    </div>
+    <img src="images/track-before.jpg" width="960" height="540" alt="A passenger plane cut off at the edge of the picture">
+  </section>
+
+  <section class="example">
+    <div>
+      <h3>Track the plane</h3>
+<pre tabindex="0"><code>PUT .../mounts/cam/tracking
+
+{ "entityId": "plane-1" }</code></pre>
+      <p>The camera turns until the plane is in the middle, and follows it from then on. The zoom stays yours.</p>
+      <img class="map" src="images/map-track-after.jpg" width="880" height="440" alt="Map with the camera and the sector that it sees">
+    </div>
+    <img src="images/track-after.jpg" width="960" height="540" alt="The plane in the middle of the picture">
+  </section>
+
+  <h2>When it ends</h2>
+  <ul>
+    <li>With <code>DELETE</code>, and when the entity is removed.</li>
+    <li>With a pan or tilt in <a href="point-camera.html">Point the camera</a> or in a <a href="live.html">ptz message</a>.</li>
+    <li>Not with the pan and tilt in telemetry, which are ignored while the camera tracks.</li>
+  </ul>
+  <p>The camera then stays where it points. It never turns further than the limits of its mount.</p>
+  <p><a href="live.html">Live feedback</a> has the new pan and tilt, and <code>trackedEntityId</code> while the camera tracks. Without a viewer, the server does not know the ground there, so send the real altitude also for an entity with <code>stickToGround</code>.</p>
+
+  <h2>Answer</h2>
+  <p><code>200</code> with the whole mount. When something is wrong, the answer says what:</p>
+  <table class="plain">
+    <thead><tr><th>Status</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td><code>400</code></td><td>A value is missing or not allowed</td></tr>
+      <tr><td><code>404</code></td><td>There is no such world, mount or entity, or no entity at that place</td></tr>
+      <tr><td><code>409</code></td><td>Nobody watches the video, so <code>x</code> and <code>y</code> cannot be used</td></tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

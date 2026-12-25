@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SimFeed API</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<main>
+  <h1>SimFeed API</h1>
+  <p>Each page covers one message: its fields, which of them are mandatory, and pictures of what it changes in the video.</p>
+  <h2>Worlds</h2>
+  <table class="list">
+    <tbody>
+      <tr><td><a href="worlds.html">Create, read and delete a world</a></td><td>An empty world of your own, for entities and mounts</td></tr>
+    </tbody>
+  </table>
+  <h2>Entities</h2>
+  <table class="list">
+    <tbody>
+      <tr><td><a href="add-entity.html">Add an entity</a></td><td>A vehicle, aircraft, person or other model</td></tr>
+      <tr><td><a href="change-entity.html">Change, read or remove an entity</a></td><td>Position, model, size, colors and texts</td></tr>
+      <tr><td><a href="entity-overlays.html">Show an entity's data in the video</a></td><td>Box, id, classification, text, position and velocity</td></tr>
+    </tbody>
+  </table>
+  <h2>Mounts and cameras</h2>
+  <table class="list">
+    <tbody>
+      <tr><td><a href="add-mount.html">Add a mount with its camera</a></td><td>Where the camera is, its limits and its video</td></tr>
+      <tr><td><a href="change-mount.html">Change, read or remove a mount</a></td><td>Move it, or change the video quality</td></tr>
+      <tr><td><a href="point-camera.html">Point the camera</a></td><td>Pan, tilt, zoom, thermal picture and weather</td></tr>
+      <tr><td><a href="camera-overlays.html">Show the camera's data in the video</a></td><td>Position, height, direction and flight HUD</td></tr>
+      <tr><td><a href="track.html">Track an entity</a></td><td>The camera follows it by itself</td></tr>
+    </tbody>
+  </table>
+  <h2>Live messages</h2>
+  <table class="list">
+    <tbody>
+      <tr><td><a href="live.html">WebSocket messages</a></td><td>Move things many times a second, and hear what changed</td></tr>
+    </tbody>
+  </table>
+  <h2>Video and server</h2>
+  <table class="list">
+    <tbody>
+      <tr><td><a href="video.html">Watch the video</a></td><td>RTSP, WebRTC and single pictures</td></tr>
+      <tr><td><a href="server.html">Ground height, map tiles and status</a></td><td>What the server knows about a place and about itself</td></tr>
+    </tbody>
+  </table>
+
+  <h2>The same in every message</h2>
+  <ul>
+    <li>Coordinates are <code>[longitude, latitude, altitude]</code>. The altitude is in metres above the WGS84 ellipsoid, not above sea level. Latitude is -85 to 85, and altitude -12,000 to 100,000.</li>
+    <li>Angles are in degrees, sizes in metres and speeds in metres per second. Colors are <code>#RRGGBB</code>.</li>
+    <li>Messages and answers are JSON. A field with a misspelled name is ignored without an error, except when you add or change an entity. Fields inside others, such as <code>size</code>, are not checked there either.</li>
+    <li>When something is wrong, the answer is <code>{ "error": "..." }</code> and says what.</li>
+    <li>There is no login. Whoever has the id of a world can use that world, so treat it like a password.</li>
+  </ul>
+</main>
+</body>
+</html>

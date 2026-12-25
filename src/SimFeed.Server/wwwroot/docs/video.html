@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Watch the video - SimFeed API</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<main>
+  <nav><a href="index.html">SimFeed API</a></nav>
+  <h1>Watch the video</h1>
+  <p>A camera is only drawn while somebody watches it. The answer to <a href="add-mount.html">Add a mount</a> has the addresses in <code>streams</code>. A new video is refused while as many cameras stream as the server allows, normally 8, or while it is too busy.</p>
+
+  <table class="plain">
+    <thead><tr><th>How</th><th>Address</th></tr></thead>
+    <tbody>
+      <tr><td>RTSP</td><td><code>rtsp://{host}:8554/{world}_{mount}</code></td></tr>
+      <tr><td>WebRTC</td><td><code>POST /api/worlds/{world}/mounts/{id}/whep</code>, for any player with WHEP</td></tr>
+      <tr><td>A web page with only the video</td><td><code>/player.html#world={world}&amp;mount={id}</code></td></tr>
+      <tr><td>One picture</td><td><code>GET /api/worlds/{world}/mounts/{id}/snapshot.jpg</code></td></tr>
+    </tbody>
+  </table>
+
+  <h2>One picture</h2>
+  <p>No viewer has to be connected. It has the size of the video and the overlays, always at full quality. The first one of a new place takes some seconds, while the map loads.</p>
+
+  <section class="example">
+    <div>
+      <h3>Snapshot</h3>
+<pre tabindex="0"><code>GET .../mounts/cam/snapshot.jpg</code></pre>
+      <p>All pictures of the video in this documentation were made like this.</p>
+    </div>
+    <img src="images/snapshot.jpg" width="960" height="540" alt="A red ship on a lake">
+  </section>
+  <ul>
+    <li><code>200</code> with a JPEG picture.</li>
+    <li><code>404</code> when there is no such world or mount, and <code>503</code> when too many pictures were asked for at once.</li>
+  </ul>
+</main>
+</body>
+</html>

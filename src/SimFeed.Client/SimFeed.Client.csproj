@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Description>Client for the SimFeed API and its live WebSocket. Runs on .NET Framework 4.7.2 and later, and on .NET.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SimFeed.Contracts/SimFeed.Contracts.csproj" />
+  </ItemGroup>
+</Project>

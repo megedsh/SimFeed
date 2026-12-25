@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Exe, not WinExe: the program opens a console first, so its logs show there, and then its window. -->
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(AppFramework)-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- WPF does not start without the culture data that the server leaves out. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <PlatformTarget>x64</PlatformTarget>
+    <!-- Lets the whole solution build on Linux too. The program itself only runs on Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Description>A Windows program to try SimFeed: a map, the API, telemetry, and the RTSP and WebRTC video.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/SimFeed.Client/SimFeed.Client.csproj" />
+    <PackageReference Include="NavigationToolkit" Version="1.0.0-source.dc5ccf3" />
+    <PackageReference Include="XAML.MapControl.WPF" Version="13.4.0" />
+    <PackageReference Include="Dirkster.AvalonDock" Version="5.1.0" />
+    <PackageReference Include="SharpMediaFoundationInterop" Version="0.4.0" />
+    <PackageReference Include="SharpRTSPClient" Version="0.9.1" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+  </ItemGroup>
+</Project>

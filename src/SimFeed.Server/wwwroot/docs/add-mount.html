@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add a mount with its camera - SimFeed API</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<main>
+  <nav><a href="index.html">SimFeed API</a></nav>
+  <h1>Add a mount with its camera</h1>
+  <p>A mount is the place that a camera sits on, such as a pole or a drone. Each has one camera with its own video.</p>
+  <code class="address"><b>POST</b> /api/worlds/{world}/mounts</code>
+
+  <h2>Fields</h2>
+  <p>Only <code>coordinates</code> is mandatory. The quality <code>custom</code> also needs <code>video</code>.</p>
+  <table class="fields">
+    <thead><tr><th>Field</th><th>Mandatory</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>coordinates</code></td><td class="yes">Yes</td><td>Where the camera is: <code>[longitude, latitude, altitude]</code>. To stand above the ground, add the height to the <a href="server.html">ground height</a> there.</td></tr>
+      <tr><td><code>id</code></td><td>No</td><td>Your own id, with the same rules as for an entity. Default: the server makes one.</td></tr>
+      <tr><td><code>name</code></td><td>No</td><td>A human-readable name, such as "North gate camera". Default: "Camera".</td></tr>
+      <tr><td><code>orientation</code></td><td>No</td><td><code>heading</code>, <code>pitch</code> and <code>roll</code> of the mount, in degrees. The camera turns with it. Default: 0, which looks north and level.</td></tr>
+      <tr><td><code>camera</code></td><td>No</td><td>Where the camera points: <code>pan</code>, <code>tilt</code>, <code>fieldOfView</code> (default 60), <code>sensor</code> and <code>weather</code>. See <a href="point-camera.html">Point the camera</a>.</td></tr>
+      <tr><td><code>quality</code></td><td>No</td><td>Of the video: <code>low</code>, <code>medium</code>, <code>high</code> or <code>custom</code>. Default: <code>custom</code> with <code>video</code>, otherwise the server's setting, normally 1920×1080 at 30 frames per second.</td></tr>
+      <tr><td><code>video</code></td><td>With <code>custom</code></td><td>Your own numbers, only for the quality <code>custom</code>: <code>width</code>, <code>height</code>, <code>frameRate</code> and <code>bitrateKbps</code>. Send all four. Width and height must be even. Normally up to 1920×1080, 60 frames per second and 20,000 kbps, and at least 320×180, 5 and 300.</td></tr>
+      <tr><td><code>minPan</code>, <code>maxPan</code></td><td>No</td><td>How far the camera turns left and right, -180 to 180. Default: all the way round.</td></tr>
+      <tr><td><code>minTilt</code>, <code>maxTilt</code></td><td>No</td><td>How far it turns down and up. Default: the server's limits, normally -90 to 90.</td></tr>
+      <tr><td><code>minFieldOfView</code>, <code>maxFieldOfView</code></td><td>No</td><td>How far it zooms in and out. Default: the server's limits, normally 1 to 110.</td></tr>
+    </tbody>
+  </table>
+  <table class="plain">
+    <thead><tr><th>Quality</th><th>Size</th><th>Frames per second</th><th>Bitrate</th></tr></thead>
+    <tbody>
+      <tr><td><code>low</code></td><td>640×360</td><td>15</td><td>0.6 Mbps</td></tr>
+      <tr><td><code>medium</code></td><td>1280×720</td><td>25</td><td>3 Mbps</td></tr>
+      <tr><td><code>high</code></td><td>1920×1080</td><td>30</td><td>12 Mbps</td></tr>
+      <tr><td><code>custom</code></td><td>From <code>video</code></td><td>From <code>video</code></td><td>From <code>video</code></td></tr>
+    </tbody>
+  </table>
+
+  <h2>Message and picture</h2>
+  <p>The map shows where the camera is, and in blue the sector that it sees.</p>
+
+  <section class="example">
+    <div>
+      <h3>The minimum</h3>
+<pre tabindex="0"><code>{
+  "coordinates": [9.520843, 47.14069, 523.8]
+}</code></pre>
+      <p>The camera looks north and level, with a field of view of 60 degrees. The people are outside its sector.</p>
+      <img class="map" src="images/map-add-mount-minimum.jpg" width="880" height="440" alt="Map with the camera and the sector that it sees">
+    </div>
+    <img src="images/add-mount-minimum.jpg" width="960" height="540" alt="A street with a roundabout and low buildings">
+  </section>
+
+  <section class="example">
+    <div>
+      <h3>Heading and camera</h3>
+<pre tabindex="0"><code>{
+  "coordinates": [9.520843, 47.14069, 523.8],
+<mark>  "orientation": { "heading": 105 },
+  "camera": { "tilt": -21, "fieldOfView": 30 }</mark>
+}</code></pre>
+      <p>At the same place, the mount is turned to the people. Its camera looks down, with a narrower view.</p>
+      <img class="map" src="images/map-add-mount-camera.jpg" width="880" height="440" alt="Map with the camera and the sector that it sees">
+    </div>
+    <img src="images/add-mount-camera.jpg" width="960" height="540" alt="Four people on a road, seen from above">
+  </section>
+
+  <h2>Answer</h2>
+  <p><code>201</code> with the whole mount, including the addresses of its <a href="video.html">video</a>:</p>
+<pre tabindex="0"><code>"streams": {
+  "rtsp": "rtsp://localhost:8554/{world}_{mount}",
+  "webRtc": "http://localhost:8080/api/worlds/{world}/mounts/{mount}/whep"
+}</code></pre>
+  <table class="plain">
+    <thead><tr><th>Status</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td><code>400</code></td><td>A value is missing or not allowed</td></tr>
+      <tr><td><code>404</code></td><td>There is no such world</td></tr>
+      <tr><td><code>409</code></td><td>The <code>id</code> is already in use, or the world has as many mounts as the server allows, normally 16</td></tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

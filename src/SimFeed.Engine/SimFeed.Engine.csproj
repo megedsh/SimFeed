@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(AppFramework)</TargetFramework>
+    <RunsEngine>true</RunsEngine>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SimFeed.Contracts/SimFeed.Contracts.csproj" />
+    <PackageReference Include="EcsSharp" Version="2.2.0" />
+    <PackageReference Include="NavigationToolkit" Version="1.0.0-source.dc5ccf3" />
+    <PackageReference Include="NavigationToolkit.EGM96" Version="1.0.0-source.dc5ccf3" />
+    <PackageReference Include="LibTessDotNet" Version="1.1.15" />
+    <PackageReference Include="SharpRTSPServer" Version="0.9.1" />
+    <PackageReference Include="SharpWebRTC" Version="0.0.1" />
+    <PackageReference Include="SharpWHIP" Version="0.0.1" />
+    <PackageReference Include="Silk.NET.OpenGL" Version="2.23.0" />
+    <PackageReference Include="Silk.NET.Windowing" Version="2.23.0" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="8.0.1" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create, read and delete a world - SimFeed API</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<main>
+  <nav><a href="index.html">SimFeed API</a></nav>
+  <h1>Create, read and delete a world</h1>
+  <p>A world is a private space with its own entities and mounts. Nothing in it can be seen from another world.</p>
+  <code class="address"><b>POST</b> /api/worlds</code>
+  <code class="address"><b>GET</b> /api/worlds/{world}</code>
+  <code class="address"><b>DELETE</b> /api/worlds/{world}</code>
+
+  <h2>Create</h2>
+  <p>Send <code>{}</code> when you have no name. The message has to have a body.</p>
+  <table class="fields">
+    <thead><tr><th>Field</th><th>Mandatory</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>name</code></td><td>No</td><td>A human-readable name, such as "Exercise 1". Default: "World".</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Example</h2>
+<pre tabindex="0"><code>{ "name": "Exercise 1" }</code></pre>
+  <p>The answer, <code>201</code>:</p>
+<pre tabindex="0"><code>{
+<mark>  "id": "562a9c5fb45f44866dfa743169d08f68",</mark>
+  "name": "Exercise 1",
+  "createdAt": "2026-12-25T16:22:14.1+00:00",
+  "entities": [],
+  "mounts": []
+}</code></pre>
+  <p>Every other address needs the <code>id</code>. Whoever has it can see and change the world.</p>
+
+  <h2>Read and delete</h2>
+  <ul>
+    <li><code>GET</code> answers <code>200</code> with the world and all its entities and mounts, or <code>404</code> when there is no such world.</li>
+    <li><code>DELETE</code> answers <code>204</code>. It removes everything in the world and ends its videos.</li>
+    <li>A world that nobody uses for 24 hours is removed by itself, and a restart of the server removes them all. The server's setting <code>Limits:IdleWorldHours</code> changes the time.</li>
+    <li><code>503</code> when the server already has as many worlds as it allows.</li>
+  </ul>
+</main>
+</body>
+</html>

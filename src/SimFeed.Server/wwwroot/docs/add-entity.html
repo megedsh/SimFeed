@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add an entity - SimFeed API</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<main>
+  <nav><a href="index.html">SimFeed API</a></nav>
+  <h1>Add an entity</h1>
+  <p>Puts a vehicle, aircraft, person or other model into a world. Every camera in that world can see it.</p>
+  <code class="address"><b>POST</b> /api/worlds/{world}/entities</code>
+
+  <h2>Fields</h2>
+  <p>Only <code>coordinates</code> is mandatory.</p>
+  <table class="fields">
+    <thead><tr><th>Field</th><th>Mandatory</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>coordinates</code></td><td class="yes">Yes</td><td>Where the bottom center of the model is: <code>[longitude, latitude, altitude]</code>. Altitude is in metres above the WGS84 ellipsoid. Below the ground, the entity is drawn on the ground.</td></tr>
+      <tr><td><code>model</code></td><td>No</td><td>What it looks like, such as <code>truck</code> or <code>person</code>. Default: <code>box</code>. All models are below.</td></tr>
+      <tr><td><code>id</code></td><td>No</td><td>Your own id, for later messages about this entity. Up to 64 letters, digits, <code>-</code> and <code>_</code>, and not used by another entity or mount in the world. Default: the server makes one.</td></tr>
+      <tr><td><code>name</code></td><td>No</td><td>A human-readable name, such as "Supply truck 3". It is not shown in the video. Default: the model's name, such as "Truck".</td></tr>
+      <tr><td><code>orientation</code></td><td>No</td><td><code>heading</code> (clockwise from north), <code>pitch</code> (nose up) and <code>roll</code> (right side down), in degrees. Default: along <code>velocityEnu</code>, or 0 for all three.</td></tr>
+      <tr><td><code>velocityEnu</code></td><td>No</td><td>Speed as <code>[east, north, up]</code> in metres per second. It does not move the entity. Only new coordinates do.</td></tr>
+      <tr><td><code>size</code></td><td>No</td><td><code>length</code>, <code>width</code> and <code>height</code> in metres, up to 1,000. Send all three. Default: the usual size of the model.</td></tr>
+      <tr><td><code>color</code></td><td>No</td><td>Color of the body, <code>#RRGGBB</code>. Default: red, and brown for birds.</td></tr>
+      <tr><td><code>secondaryColor</code></td><td>No</td><td>Color of the accents, such as the cargo box of a truck. <code>color</code> then paints all the rest, without details such as windows. The same value in both gives one solid color. Default: the model keeps its own details.</td></tr>
+      <tr><td><code>classification</code></td><td>No</td><td>What the <a href="entity-overlays.html">classification overlay</a> says, up to 100 characters. Default: what the model is, such as "Truck".</td></tr>
+      <tr><td><code>text</code></td><td>No</td><td>Free text for the <a href="entity-overlays.html">text overlay</a>, such as "Seen 14:05". Up to 100 characters. <code>\n</code> starts a new line.</td></tr>
+      <tr><td><code>stickToGround</code></td><td>No</td><td><code>true</code> always draws the entity on the ground, whatever its altitude is. It drives over a bridge when it points along it. Default: <code>false</code>.</td></tr>
+    </tbody>
+  </table>
+  <details>
+    <summary>All models</summary>
+    <p><code>box</code>, <code>sphere</code>, <code>cylinder</code>, <code>vehicle</code>, <code>truck</code>, <code>boeing737</code>, <code>aircraft</code>, <code>drone</code> (a multirotor), <code>fixedWingDrone</code>, <code>ship</code> (large), <code>boat</code> (small), <code>bigBird</code>, <code>smallBird</code>, <code>person</code>, <code>personGroup</code></p>
+  </details>
+
+  <h2>Message and picture</h2>
+
+  <section class="example">
+    <div>
+      <h3>The minimum</h3>
+<pre tabindex="0"><code>{
+  "model": "truck",
+  "coordinates": [9.52106, 47.14065, 517.8]
+}</code></pre>
+      <p>The truck is red, has its usual size and points north, across the lane.</p>
+    </div>
+    <img src="images/add-entity-minimum.jpg" width="960" height="540" alt="A red truck that stands at an angle to the road">
+  </section>
+
+  <section class="example">
+    <div>
+      <h3>Orientation and color</h3>
+<pre tabindex="0"><code>{
+  "model": "aircraft",
+  "coordinates": [9.5209, 47.1392, 640],
+<mark>  "orientation": { "heading": 60, "roll": -12 },
+  "color": "#2458A6"</mark>
+}</code></pre>
+      <p>The aircraft points east-northeast and leans to the left. Its body is blue, and it keeps its own details.</p>
+    </div>
+    <img src="images/add-entity-heading-color.jpg" width="960" height="540" alt="A blue aircraft above a town">
+  </section>
+
+  <section class="example">
+    <div>
+      <h3>Color and secondary color</h3>
+<pre tabindex="0"><code>{
+  "model": "fixedWingDrone",
+  "coordinates": [9.5209, 47.1395, 600],
+  "orientation": { "heading": 300, "roll": 15 },
+<mark>  "color": "#D9661F",
+  "secondaryColor": "#1C1C1E"</mark>
+}</code></pre>
+      <p>The drone has only these two colors. The tail and the wing tips are the accents.</p>
+    </div>
+    <img src="images/add-entity-two-colors.jpg" width="960" height="540" alt="An orange drone with a black tail above a town">
+  </section>
+
+  <h2>Answer</h2>
+  <p><code>201</code> with the whole entity, including its <code>id</code> and every default. When something is wrong, the answer says what:</p>
+  <table class="plain">
+    <thead><tr><th>Status</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td><code>400</code></td><td>A value is missing or not allowed</td></tr>
+      <tr><td><code>404</code></td><td>There is no such world</td></tr>
+      <tr><td><code>409</code></td><td>The <code>id</code> is already in use, or the world is full</td></tr>
+    </tbody>
+  </table>
+  <p>A field that does not exist is refused with <code>400</code>, and the error names it. Only fields inside others, such as <code>size</code>, are not checked.</p>
+</main>
+</body>
+</html>

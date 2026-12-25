@@ -1,0 +1,45 @@
+/* The colors of the demo page. */
+:root { color-scheme: light dark; --bg: light-dark(#fff, #16191d); --ink: light-dark(#1b2026, #e8ebef); --soft: light-dark(#5b6470, #a3adb8); --line: light-dark(#d5d9de, #3a4048); --code: light-dark(#f2f4f7, #20252b); --accent: light-dark(#1a5fd0, #79b0ff); }
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 1140px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 2.1rem; line-height: 1.1; margin: 0 0 12px; }
+h2 { font-size: 1.4rem; margin: 48px 0 8px; }
+h3 { font-size: 1.05rem; margin: 0 0 8px; }
+p { max-width: 70ch; margin: 0 0 12px; }
+a { color: var(--accent); }
+nav { margin-bottom: 20px; }
+ul { max-width: 70ch; padding-left: 20px; margin: 0 0 12px; }
+table + p, table + h3, table + table, table + pre { margin-top: 16px; }
+h2 + h3 { margin-top: 16px; }
+code, pre { font-family: ui-monospace, Consolas, monospace; font-size: .875em; }
+code { overflow-wrap: anywhere; }
+.address { display: table; margin: 0 0 8px; background: var(--code); border-radius: 4px; padding: 8px 12px; }
+.address b { color: var(--accent); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: 9px 16px 9px 0; border-bottom: 1px solid var(--line); }
+th { font-size: .875rem; color: var(--soft); font-weight: 600; }
+td:first-child { white-space: nowrap; }
+.list td:first-child { width: 45%; }
+.yes { color: var(--accent); font-weight: 700; }
+details { margin-top: 16px; }
+summary { cursor: pointer; padding: 8px 0; color: var(--accent); }
+/* The message on the left, and what it does on the right. */
+.example { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px 28px; padding: 24px 0; border-top: 1px solid var(--line); }
+pre { margin: 0 0 12px; padding: 14px; background: var(--code); border-radius: 4px; overflow-x: auto; line-height: 1.5; }
+pre mark { background: none; color: var(--accent); font-weight: 700; }
+.soon { color: var(--soft); font-size: .875rem; }
+img { display: block; width: 100%; height: auto; border-radius: 4px; }
+.map { margin-top: 16px; border: 1px solid var(--line); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .example { grid-template-columns: minmax(0, 1fr); }
+  .list td:first-child { white-space: normal; }
+  .fields thead { display: none; }
+  .fields tr { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid var(--line); padding: 10px 0; }
+  .fields td { border: 0; padding: 0; }
+  .fields td:nth-child(2)::before { content: "Mandatory: "; }
+  .fields td:last-child { grid-column: 1 / -1; padding-top: 2px; }
+}

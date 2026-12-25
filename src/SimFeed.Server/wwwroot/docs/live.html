@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebSocket messages - SimFeed API</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<main>
+  <nav><a href="index.html">SimFeed API</a></nav>
+  <h1>WebSocket messages</h1>
+  <p>One connection for a world. Use it to move things many times a second, and to hear what changes.</p>
+  <code class="address"><b>WS</b> /ws/worlds/{world}</code>
+  <p>Every message is one JSON object with a <code>type</code>, up to 1 MB.</p>
+
+  <h2>telemetry: move things</h2>
+  <p>From you to the server. One message can have as many items as you like, and they change in one step.</p>
+  <table class="fields">
+    <thead><tr><th>Field</th><th>Mandatory</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>type</code></td><td class="yes">Yes</td><td><code>"telemetry"</code></td></tr>
+      <tr><td><code>entities</code></td><td>No</td><td>A list with the <code>id</code> of each entity (mandatory), and <code>coordinates</code>, <code>orientation</code> or <code>velocityEnu</code>. With a velocity and no orientation, the entity turns to point along it.</td></tr>
+      <tr><td><code>mounts</code></td><td>No</td><td>A list with the <code>id</code> of each mount (mandatory), and <code>coordinates</code> or <code>orientation</code>.</td></tr>
+      <tr><td><code>cameras</code></td><td>No</td><td>A list with the <code>mountId</code> of each camera (mandatory), and <code>pan</code>, <code>tilt</code> or <code>fieldOfView</code>. Pan and tilt are ignored while the camera tracks an entity.</td></tr>
+    </tbody>
+  </table>
+  <p>What you leave out stays as it is, but an <code>orientation</code> always replaces heading, pitch and roll together.</p>
+
+  <section class="example">
+    <div>
+      <h3>Before</h3>
+<pre tabindex="0"><code>{ "id": "bird-1", "coordinates":
+  [9.5209, 47.14, 560] }</code></pre>
+      <p>The bird as it was added.</p>
+    </div>
+    <img src="images/telemetry-before.jpg" width="960" height="540" alt="A large brown bird above a town">
+  </section>
+
+  <section class="example">
+    <div>
+      <h3>One position</h3>
+<pre tabindex="0"><code>{
+  "type": "telemetry",
+  "entities": [{
+    "id": "bird-1",
+<mark>    "coordinates": [9.520929, 47.140011, 560.5]</mark>
+  }]
+}</code></pre>
+      <p>The bird is 2.5 metres further on and a little higher. Between two positions, it glides.</p>
+    </div>
+    <img src="images/telemetry-after.jpg" width="960" height="540" alt="The bird further to the right and higher">
+  </section>
+
+  <h2>ptz: turn the camera at a steady speed</h2>
+  <p>From you to the server, for a button or a joystick. The movement stops by itself after one second, so repeat the message while the button is held.</p>
+  <table class="fields">
+    <thead><tr><th>Field</th><th>Mandatory</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>type</code></td><td class="yes">Yes</td><td><code>"ptz"</code></td></tr>
+      <tr><td><code>mountId</code></td><td class="yes">Yes</td><td>The mount of the camera.</td></tr>
+      <tr><td><code>panRate</code></td><td>No</td><td>Degrees per second, clockwise, up to 360. Default: 0.</td></tr>
+      <tr><td><code>tiltRate</code></td><td>No</td><td>Degrees per second, upwards, up to 360. Default: 0.</td></tr>
+      <tr><td><code>zoomRate</code></td><td>No</td><td>1 halves the field of view every second, and -1 doubles it. From -5 to 5. Default: 0.</td></tr>
+    </tbody>
+  </table>
+
+<pre tabindex="0"><code>{ "type": "ptz", "mountId": "cam", "panRate": 20 }</code></pre>
+
+  <h2>feedback: mounts and cameras that changed</h2>
+  <p>From the server to you, about ten times a second while something changes. After you connect, you get every mount once.</p>
+<pre tabindex="0"><code>{
+  "type": "feedback",
+  "time": "2026-12-25T16:33:34.4+00:00",
+  "mounts": [{
+    "id": "cam",
+    "coordinates": [9.520843, 47.14069, 523.8],
+    "orientation": { "heading": 105, "pitch": 0, "roll": 0 },
+    "camera": { "pan": 0.1, "tilt": -11.8, "fieldOfView": 50, "sensor": "visible" },
+    "trackedEntityId": "plane-1"
+  }]
+}</code></pre>
+  <ul>
+    <li><code>trackedEntityId</code> is there only while the camera tracks an entity.</li>
+    <li><code>camera</code> also has <code>weather</code> the first time and when it changes.</li>
+    <li>A client that is too slow gets only the newest state of each mount.</li>
+  </ul>
+
+  <h2>event: something was added or removed</h2>
+  <p>From the server to you. <code>change</code> is <code>entityAdded</code>, <code>entityRemoved</code>, <code>mountAdded</code>, <code>mountRemoved</code> or <code>worldRemoved</code>.</p>
+<pre tabindex="0"><code>{ "type": "event", "change": "entityAdded", "id": "bird-1" }</code></pre>
+
+  <h2>error: a message could not be used</h2>
+  <p>From the server to you. In telemetry, the other items are still used.</p>
+<pre tabindex="0"><code>{ "type": "error", "error": "There is no entity 'bird-9' in this world." }</code></pre>
+</main>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SimFeed demo</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="lib/maplibre/maplibre-gl.css">
+  <link rel="stylesheet" href="demo.css">
+  <script type="module" src="demo.js"></script>
+</head>
+<body>
+  <header>
+    <h1>SimFeed</h1>
+    <button id="new">New world</button>
+    <button id="share">Copy link to this world</button>
+    <span id="status" role="status"></span>
+  </header>
+  <main>
+    <section id="place">
+      <div class="bar">
+        <label>Click on the map to
+          <select id="tool">
+            <option value="">look around</option>
+            <option value="camera">add a camera</option>
+            <option value="vehicle">add a vehicle</option>
+            <option value="truck">add a truck</option>
+            <option value="person">add a person</option>
+            <option value="personGroup">add a group of people</option>
+            <option value="drone">add a multirotor drone</option>
+            <option value="fixedWingDrone">add a fixed wing drone</option>
+            <option value="bigBird">add a big bird</option>
+            <option value="smallBird">add a small bird</option>
+            <option value="aircraft">add an aircraft</option>
+            <option value="boeing737">add a Boeing 737</option>
+            <option value="boat">add a boat</option>
+            <option value="ship">add a ship</option>
+          </select>
+        </label>
+      </div>
+      <div id="map"></div>
+    </section>
+    <section id="view">
+      <div id="screen">
+        <video id="video" muted playsinline></video>
+        <p id="message">Add a camera on the map, or pick one from the list.</p>
+      </div>
+      <p class="hint">Drag the picture to turn the camera. Use the mouse wheel to zoom.</p>
+      <label>Picture
+        <select id="sensor">
+          <option value="visible">normal camera</option>
+          <option value="whiteHot">thermal, white hot</option>
+          <option value="blackHot">thermal, black hot</option>
+        </select>
+      </label>
+      <div class="columns">
+        <div>
+          <h2>In this world</h2>
+          <ul id="items"></ul>
+        </div>
+        <form id="edit" hidden>
+          <h2 id="title"></h2>
+          <label>Height above ground (m) <input id="height" type="number" step="1"></label>
+          <label>Heading (°) <input id="heading" type="number" step="5"></label>
+          <label>Speed (km/h) <input id="speed" type="number" min="0" step="10" value="0"></label>
+          <p class="hint">With a speed, it moves along its heading. Drag its marker to put it elsewhere.</p>
+          <fieldset id="paint"><legend>Color</legend></fieldset>
+        <fieldset id="paint2"><legend>Second color (instead of the details)</legend></fieldset>
+        <button type="button" id="remove">Remove</button>
+        </form>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

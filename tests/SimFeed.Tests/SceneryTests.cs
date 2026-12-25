@@ -1,0 +1,202 @@
+using SkiaSharp;
+using System.Numerics;
+using SimFeed.Engine.Geo;
+using SimFeed.Engine.Map;
+using SimFeed.Engine.Scene;
+using SimFeed.Engine.Terrain;
+
+namespace SimFeed.Tests;
+
+public class SceneryTests
+{
+    [Fact]
+    public void Smoothing_removes_bumps_and_keeps_slopes()
+    {
+        const int size = 40;
+        var ground = new float[size * size];
+        for (var i = 0; i < ground.Length; i++) ground[i] = i % size * 3;
+        var data = (float[])ground.Clone();
+        for (var y = 18; y < 21; y++) for (var x = 18; x < 21; x++) data[y * size + x] += 80;
+        var result = GroundSmoother.Open(data, size, size, 3);
+        for (var y = 8; y < 32; y++)
+            for (var x = 8; x < 32; x++)
+                Assert.Equal(ground[y * size + x], result[y * size + x], 3);
+    }
+
+    [Fact]
+    public void Wrong_values_near_a_coast_are_replaced_and_deep_valleys_stay()
+    {
+        var coast = Enumerable.Repeat(1f, 100).ToArray();
+        coast[45] = -8187;
+        Assert.Equal(1, GroundSmoother.Repair(coast, 10, 10)[45]);
+        var deadSea = Enumerable.Range(0, 100).Select(i => i % 10 < 5 ? -430f : 300f).ToArray();
+        Assert.Equal(-430, GroundSmoother.Repair(deadSea, 10, 10)[43]);
+    }
+
+    [Fact]
+    public void Runway_ends_get_the_name_for_their_heading() => Assert.Equal("26R", AirportMarkings.NameFor("08L/26R", 264));
+}
+
+public class BridgeTests
+{
+    static MapFeature Road(string? brunnel, params Vector2[] points) =>
+        new(GeometryKind.Line, [points], brunnel is null ? [new("class", "primary")] : [new("class", "primary"), new("brunnel", brunnel), new("layer", 1L)]);
+
+    [Fact]
+    public void A_bridge_is_above_the_road_below_it_and_meets_the_ground_at_both_ends()
+    {
+        Vector2 west = new(0.4f, 0.5f), east = new(0.6f, 0.5f);
+        var map = new Dictionary<string, List<MapFeature>>
+        {
+            ["transportation"] = [Road("bridge", west, east), Road(null, new(0.1f, 0.5f), west), Road(null, east, new(0.9f, 0.5f)), Road(null, new(0.5f, 0.3f), new(0.5f, 0.7f))],
+        };
+        var plan = new Bridges([(map, 0, 0)], 1500).Solve(_ => 100);
+        var bridge = Assert.Single(plan.Decks, d => !d.Solid);
+        Assert.Contains(ShapeId.Of([west, east]), plan.Raised);
+        Assert.True(bridge.Points.MinBy(p => Vector2.Distance(p.At, new(750, 750))).Height > 105);
+        Assert.All(plan.Decks.Where(d => d.Solid), ramp => Assert.Equal(100, ramp.Points.Min(p => p.Height), 1));
+    }
+
+    [Fact]
+    public void Something_that_drives_along_a_bridge_is_on_it_and_something_below_it_is_not()
+    {
+        var key = new TileKey(16, 51675, 32534);
+        var (lat, lon) = key.ToGeo(0.5, 0.5);
+        var tile = new SceneTile { Key = key, Heights = new float[SceneTile.Posts * SceneTile.Posts], RetryAfter = null, Frame = LocalFrames.At(lat, lon, 0) };
+        tile.Decks.Add(new(new(0.4f, 0.5f), new(0.6f, 0.5f), 10, 20, 0.01f));
+        Assert.Equal(15, tile.DeckAt(0.5, 0.5, 90, 0)!.Value, 1);
+        Assert.Null(tile.DeckAt(0.5, 0.5, 0, 0));
+    }
+}
+
+public class RaisedPartTests
+{
+    [Fact]
+    public void A_deck_on_top_of_towers_has_no_walls_below_it()
+    {
+        var key = new TileKey(16, 51675, 32534);
+        var (lat, lon) = key.ToGeo(0.5, 0.5);
+        var tile = new SceneTile { Key = key, Heights = new float[SceneTile.Posts * SceneTile.Posts], RetryAfter = null, Frame = LocalFrames.At(lat, lon, 0) };
+        var mesh = new MeshData();
+        TileBuilder.AddBuilding(mesh, tile, [[new(0.45f, 0.45f), new(0.55f, 0.45f), new(0.55f, 0.55f), new(0.45f, 0.55f)]], 207, 193, "", new(WindowStyle.Rows));
+        Assert.NotEmpty(mesh.Vertices);
+        Assert.InRange(mesh.Vertices.Min(v => v.Position.Z), 192.9f, 193.1f);
+        Assert.InRange(mesh.Vertices.Max(v => v.Position.Z), 206.9f, 207.1f);
+    }
+
+    [Fact]
+    public void Zooming_in_on_the_top_of_a_tower_never_loses_it()
+    {
+        var key = TileKey.At(40.7506, -73.9935, 18);
+        var (lat, lon) = key.ToGeo(0.5, 0.5);
+        var tile = new SceneTile { Key = key, Heights = new float[SceneTile.Posts * SceneTile.Posts], RetryAfter = null, Frame = LocalFrames.At(lat, lon, 0) };
+        var mesh = new MeshData();
+        // 400 m high, and it reaches over the edge of its tile.
+        TileBuilder.AddBuilding(mesh, tile, [[new(0.8f, 0.45f), new(1.6f, 0.45f), new(1.6f, 0.55f), new(0.8f, 0.55f)]], 400, 0, "", new(WindowStyle.Rows));
+        var tower = TileSpace.Of(mesh, key.GroundSize);
+        var foot = new Vector3(300, 900, -390);   // from a camera almost as high as the tower
+        for (var degrees = 110.0; degrees >= 1; degrees *= 0.9)
+        {
+            var tan = Math.Tan(degrees * Math.PI / 360);
+            foreach (var corner in mesh.Vertices.Select(v => v.Position + foot))
+            {
+                var view = new SceneView(LocalFrames.At(lat, lon, 390), Vector3.Normalize(corner), (float)tan, (float)(tan * 9 / 16));
+                Assert.True(tower.InView(view, foot), $"lost at {degrees:0.0} degrees");
+                Assert.True(TileSpace.Unknown(key).InView(view, foot), $"not asked for at {degrees:0.0} degrees");
+                Assert.False(tower.InView(view with { Forward = -view.Forward }, foot));
+            }
+        }
+    }
+
+    [Fact]
+    public void Compressed_ground_keeps_its_colours_and_its_water()
+    {
+        using var picture = new SKBitmap(new SKImageInfo(8, 8, SKColorType.Rgba8888, SKAlphaType.Premul));
+        picture.Erase(new SKColor(200, 100, 40));
+        var land = new GroundTexture(picture);
+        Assert.False(land.HasAlpha);
+        Assert.Equal([32, 8], land.Levels.Select(l => l.Length));
+        var color = BitConverter.ToUInt16(land.Levels[0]);
+        Assert.InRange((color >> 11) * 255 / 31, 196, 204);
+        Assert.InRange((color >> 5 & 63) * 255 / 63, 98, 102);
+        Assert.InRange((color & 31) * 255 / 31, 36, 44);
+        picture.SetPixel(1, 0, new SKColor(0, 0, 0, 128));
+        var water = new GroundTexture(picture);
+        Assert.True(water.HasAlpha);
+        Assert.Equal((255, 128, 1 << 3), (water.Levels[0][0], water.Levels[0][1], water.Levels[0][2]));
+    }
+
+    [Fact]
+    public void Things_stand_on_the_ground_that_is_drawn()
+    {
+        static SceneTile Flat(int zoom, float height, long selected)
+        {
+            var key = TileKey.At(48.35, 11.79, zoom);
+            var heights = new float[SceneTile.Posts * SceneTile.Posts];
+            Array.Fill(heights, height);
+            return new() { Key = key, Heights = heights, Frame = LocalFrames.At(48.35, 11.79, height), Selected = selected, RetryAfter = null };
+        }
+        // The fine tile is still loaded, but the view draws the coarse one, which is higher.
+        var tiles = new[] { Flat(16, 500, 1), Flat(12, 502, 2) }.ToDictionary(t => t.Key);
+        Assert.Equal(502, SceneCache.GroundOf(tiles, 2, 18, 48.35, 11.79));
+    }
+}
+
+public class BuildingUseTests
+{
+    static readonly TileKey Key = new(14, 8718, 5685);
+
+    static Vector2[] Square(float x, float y, float size) => [new(x, y), new(x + size, y), new(x + size, y + size), new(x, y + size)];
+
+    static MapFeature Building(Vector2[] ring, double height) => new(GeometryKind.Polygon, [ring], [new("render_height", height)]);
+
+    static MapFeature Place(float x, float y, string kind) => new(GeometryKind.Point, [[new(x, y)]], [new("class", kind)]);
+
+    [Fact]
+    public void Places_and_areas_tell_what_a_building_is_for()
+    {
+        Vector2[] church = Square(0.1f, 0.1f, 0.01f), stadium = Square(0.5f, 0.5f, 0.1f), house = Square(0.8f, 0.8f, 0.005f);
+        var map = new Dictionary<string, List<MapFeature>>
+        {
+            ["building"] = [Building(church, 25), Building(stadium, 40), Building(house, 6)],
+            ["poi"] = [Place(0.105f, 0.105f, "place_of_worship")],
+            ["landuse"] = [new(GeometryKind.Polygon, [Square(0.45f, 0.45f, 0.2f)], [new("class", "stadium")])],
+        };
+        var found = BuildingUses.Find(map, Key, null);
+        Assert.Equal((WindowStyle.Church, WindowStyle.Stadium, WindowStyle.House),
+            (BuildingWindows.For(found[church]).Style, BuildingWindows.For(found[stadium]).Style, BuildingWindows.For(found[house]).Style));
+    }
+
+    [Fact]
+    public void A_tower_in_an_industrial_area_has_windows_and_a_chimney_has_none()
+    {
+        Assert.NotEqual(WindowStyle.None, BuildingWindows.For(new(BuildingUse.Industry, false, 1600, 180, 4)).Style);
+        Assert.Equal(WindowStyle.None, BuildingWindows.For(new(BuildingUse.Industry, false, 50, 100, 12)).Style);
+    }
+
+    [Fact]
+    public void Of_two_walls_in_the_same_place_the_larger_one_is_in_front()
+    {
+        // The narrow part stands on the edge of the wide one and is higher.
+        Vector2[] wide = Square(0.1f, 0.1f, 0.02f), narrow = [new(0.105f, 0.1f), new(0.11f, 0.1f), new(0.11f, 0.105f), new(0.105f, 0.105f)];
+        var covered = CoveredWalls.Find([Building(wide, 50), Building(narrow, 55)], Key.GroundSize);
+        var (wall, pieces) = Assert.Single(covered);
+        Assert.Equal((narrow, 0), wall);
+        Assert.Equal((0, 1, 50), (pieces[0].From, pieces[0].To, pieces[0].Top));
+    }
+
+    [Fact]
+    public void OpenStreetMap_knows_better_than_the_map_tiles()
+    {
+        var ring = Square(0.2f, 0.2f, 0.01f);
+        var (north, west) = Key.ToGeo(0.2, 0.2);
+        var (south, east) = Key.ToGeo(0.21, 0.21);
+        var answer = FormattableString.Invariant($"""
+            <osm version="0.6"><way id="1"><bounds minlat="{south}" minlon="{west}" maxlat="{north}" maxlon="{east}"/>
+            <tag k="building" v="apartments"/><tag k="shop" v="bakery"/></way></osm>
+            """);
+        var map = new Dictionary<string, List<MapFeature>> { ["building"] = [Building(ring, 18)] };
+        var found = BuildingUses.Find(map, Key, OsmBuildings.Parse(System.Text.Encoding.UTF8.GetBytes(answer), Key));
+        Assert.Equal((BuildingUse.Apartments, true), (found[ring].Use, found[ring].HasShops));
+    }
+}
