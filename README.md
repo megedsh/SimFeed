@@ -50,6 +50,18 @@ With the .NET 10 SDK, OpenGL 4.5 and ffmpeg ([details](docs/guide.md#run-it)):
 dotnet run -c Release --project src/SimFeed.Server
 ```
 
+## Testers
+
+Two sample clients to try the server with: a WPF desktop tester for Windows, and a web tester that the server shows in your browser at <http://localhost:8080>.
+
+**WPF tester**
+
+![The WPF tester with four camera videos of New York, a map and the settings of the selected camera](docs/images/tester-wpf.jpg)
+
+**Web tester**
+
+![The web tester in a browser, with a map, the video of a drone at Lower Manhattan and the camera settings](docs/images/tester-web.jpg)
+
 ## Documentation
 
 - **[API documentation](https://megedsh.github.io/SimFeed/)**: every message, its fields, and pictures of what it changes. A running server has it too, at <http://localhost:8080/docs/>.
