@@ -54,6 +54,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "images", "images", "{8E1F3C
 		src\SimFeed.Server\wwwroot\docs\images\camera-before.jpg = src\SimFeed.Server\wwwroot\docs\images\camera-before.jpg
 		src\SimFeed.Server\wwwroot\docs\images\camera-overlay-hud.jpg = src\SimFeed.Server\wwwroot\docs\images\camera-overlay-hud.jpg
 		src\SimFeed.Server\wwwroot\docs\images\camera-overlay-text.jpg = src\SimFeed.Server\wwwroot\docs\images\camera-overlay-text.jpg
+		src\SimFeed.Server\wwwroot\docs\images\camera-text.jpg = src\SimFeed.Server\wwwroot\docs\images\camera-text.jpg
 		src\SimFeed.Server\wwwroot\docs\images\camera-white-hot.jpg = src\SimFeed.Server\wwwroot\docs\images\camera-white-hot.jpg
 		src\SimFeed.Server\wwwroot\docs\images\camera-zoom.jpg = src\SimFeed.Server\wwwroot\docs\images\camera-zoom.jpg
 		src\SimFeed.Server\wwwroot\docs\images\change-entity-after.jpg = src\SimFeed.Server\wwwroot\docs\images\change-entity-after.jpg

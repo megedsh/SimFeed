@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using SimFeed.Engine.Geo;
@@ -83,13 +84,25 @@ public sealed class ElevationTests : IDisposable
     }
 
     [Fact]
-    public void Neighbouring_tiles_count_the_same_towers()
+    public void Only_what_is_close_comes_from_the_next_tile()
     {
-        MapFeature Building(int height, float x) => new(GeometryKind.Polygon, [[new(x, 0), new(x + .01f, 0), new(x, .01f)]], [new("render_height", (long)height)]);
-        List<MapFeature> next = [Building(8, .02f), Building(8, .9f), Building(60, .9f)];
-        var near = TileBuilder.Near("building", next, new(0, 0), new(.1f, 1), new(1, 0)).ToList();
-        Assert.Equal([8, 60], near.Select(f => f.Number("render_height")));   // without the far low one
-        Assert.Equal(1.02f, near[0].Parts[0][0].X, 3);
+        MapFeature Building(float x) => new(GeometryKind.Polygon, [[new(x, 0), new(x + .01f, 0), new(x, .01f)]], []);
+        var near = Assert.Single(TileBuilder.Near([Building(.02f), Building(.9f)], new(0, 0), new(.1f, 1), new(1, 0)));
+        Assert.Equal(1.02f, near.Parts[0][0].X, 3);
+    }
+
+    [Fact]
+    public void The_ground_near_towers_is_built_up_alike_on_both_sides_of_a_border()
+    {
+        const int cells = 64, wide = cells + 3;
+        // A map tile with towers, and the two halves of the next one to the south. Only the first half is close to it.
+        byte[]? Mask(TileKey key, params Vector2[] withTowers) => GroundPainter.BuiltMask([], withTowers, key, MapArea.For(key, 14), cells);
+        byte[] towers = Mask(new(14, 9029, 9834), Vector2.Zero)!, close = Mask(new(15, 18058, 19670), new Vector2(0, -1))!;
+        byte[] Row(byte[] mask, int y) => mask[((y + 1) * wide + 1)..((y + 2) * wide - 1)];   // without the ring around it
+        Assert.All(Row(towers, cells), share => Assert.Equal(255, share));
+        Assert.All(Row(close, 0), share => Assert.Equal(255, share));
+        Assert.All(Row(close, cells), share => Assert.Equal(0, share));
+        Assert.Null(Mask(new(15, 18058, 19671)));
     }
 
     [Fact]

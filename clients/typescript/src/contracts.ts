@@ -5,7 +5,7 @@ export interface ApiError {
 }
 
 /** What can be written in the video about its own camera. */
-export type CameraOverlay = 'fieldOfView' | 'position' | 'height' | 'direction' | 'hud';
+export type CameraOverlay = 'fieldOfView' | 'position' | 'height' | 'direction' | 'hud' | 'text';
 
 export interface CameraOverlayState {
   overlay: CameraOverlay;
@@ -113,6 +113,8 @@ export interface CreateMountRequest {
   video?: VideoSettings;
   /** Left out, custom when there are video settings, otherwise the server's setting Video:Default. */
   quality?: VideoQuality;
+  /** What the Text overlay of the camera says, up to 100 characters. "\n" starts a new line. */
+  text?: string;
 }
 
 export interface CreateWorldRequest {
@@ -230,6 +232,8 @@ export interface Mount {
   /** The quality that has these video settings, or custom when none has. */
   quality: VideoQuality;
   streams: StreamAddresses;
+  /** What the Text overlay of the camera says. */
+  text?: string;
   /** Added and removed one at a time, each with its own request. */
   overlays: CameraOverlayState[];
 }
@@ -402,6 +406,8 @@ export interface UpdateMountRequest {
   video?: VideoSettings;
   /** A stream that is running changes at once. Left out, custom when there are video settings, otherwise it stays. */
   quality?: VideoQuality;
+  /** What the Text overlay of the camera says, up to 100 characters. "\n" starts a new line, and "" takes the text off. */
+  text?: string;
 }
 
 /** Only the values that are present change. */

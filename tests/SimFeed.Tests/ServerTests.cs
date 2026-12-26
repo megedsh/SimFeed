@@ -157,6 +157,31 @@ public sealed class ServerTests(ServerFixture server) : IClassFixture<ServerFixt
     }
 
     [Fact]
+    public async Task The_text_of_a_camera_is_drawn_in_the_lower_left_corner()
+    {
+        using var http = new HttpClient { BaseAddress = server.Address };
+        var w = await _client.CreateWorldAsync("Text");
+        // Sky only, so no map data is needed.
+        await _client.AddMountAsync(w.Id, new() { Id = "cam", Coordinates = new(47.14, 9.52, 600), Camera = new() { Tilt = 80 }, Text = "Giza" });
+        Assert.Empty(await RedPixels());
+        await _client.AddOverlayAsync(w.Id, "cam", CameraOverlay.Text, new() { Color = "#FF0000", Background = "#FF0000", BackgroundOpacity = 1 });
+        var one = await RedPixels();
+        Assert.True(one.Count > 1000 && one.All(p => p.X < 200 && p.Y > 1000), $"{one.Count} pixels");
+        var m = await _client.UpdateMountAsync(w.Id, "cam", new() { Text = "Giza\n14:05" });
+        Assert.Equal("Giza\n14:05", m.Text);
+        Assert.True((await RedPixels()).Count > 1.8 * one.Count);
+        await _client.UpdateMountAsync(w.Id, "cam", new() { Text = "" });
+        Assert.Empty(await RedPixels());
+
+        async Task<List<(int X, int Y)>> RedPixels()
+        {
+            using var picture = SKBitmap.Decode(await http.GetByteArrayAsync($"api/worlds/{w.Id}/mounts/cam/snapshot.jpg"));
+            var pixels = picture.Pixels;
+            return [.. Enumerable.Range(0, pixels.Length).Where(i => pixels[i].Red > 200 && pixels[i].Green < 90).Select(i => (i % picture.Width, i / picture.Width))];
+        }
+    }
+
+    [Fact]
     public async Task Telemetry_goes_in_and_feedback_comes_out()
     {
         var w = await _client.CreateWorldAsync();

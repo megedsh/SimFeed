@@ -10,12 +10,14 @@ using NavigationToolkit.Model.Spherical;
 using NavigationToolkit.Utils;
 using SimFeed.Client;
 using SimFeed.Contracts;
+using SimFeed.Tester.Samples;
 
 namespace SimFeed.Tester;
 
 /// <summary>
 /// The keys move the selected camera for as long as they are held: W A S D over the ground, seen along the view,
-/// left Shift and left Ctrl up and down, Q and E pan, R and F tilt. A slider sets how fast it moves.
+/// left Shift and left Ctrl up and down, Q and E pan, R and F tilt. A slider sets how fast it moves. While the
+/// camera of a flown drone is watched, the same keys fly the drone, together with the arrows and Space.
 /// </summary>
 public partial class MainWindow
 {
@@ -25,6 +27,7 @@ public partial class MainWindow
     /// <summary>The steps of the slider in metres per second, from placing a camera exactly to crossing the map.</summary>
     static readonly double[] FlySpeeds = [1, 2, 5, 10, UsualFlySpeed, 50, 100, 200, 500];
     static readonly Key[] CameraKeys = [Key.W, Key.A, Key.S, Key.D, Key.Q, Key.E, Key.R, Key.F];
+    static readonly Key[] FlightKeys = [Key.Left, Key.Right, Key.Up, Key.Down, Key.Space];
     readonly DispatcherTimer _keyboard = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
     long _keyboardTick = Stopwatch.GetTimestamp();
     double _flySpeed = UsualFlySpeed;
@@ -38,7 +41,9 @@ public partial class MainWindow
     void StartKeyboard()
     {
         // So that the letters do not also pick an entry in a list.
-        PreviewKeyDown += (_, e) => e.Handled |= CameraKeys.Contains(e.Key) && !Typing && ItemList.SelectedItem is WorldItem { IsMount: true };
+        PreviewKeyDown += (_, e) => e.Handled |= !Typing && (Played is null
+            ? CameraKeys.Contains(e.Key) && ItemList.SelectedItem is WorldItem { IsMount: true }
+            : CameraKeys.Contains(e.Key) || FlightKeys.Contains(e.Key));
         FlySpeedSlider.Maximum = FlySpeeds.Length - 1;
         FlySpeedSlider.ValueChanged += (_, e) => ShowFlySpeed(FlySpeeds[(int)Math.Round(e.NewValue)]);
         FlySpeedSlider.Value = Array.IndexOf(FlySpeeds, UsualFlySpeed);
@@ -52,6 +57,15 @@ public partial class MainWindow
         FlySpeedText.Text = $"{metresPerSecond * 3.6:0.#} km/h ({metresPerSecond:0} m/s)";
     }
 
+    Controls ReadControls(Flight flight)
+    {
+        var look = _ptz ?? [0, 0, 0];   // the buttons under the video settings
+        if (Played != flight || Typing || !InFront()) return new() { Speed = _flySpeed };
+        return new(Axis([Key.W], [Key.S]), Axis([Key.D], [Key.A]), Axis([Key.Up, Key.LeftShift], [Key.Down, Key.LeftCtrl]), Axis([Key.Right, Key.E], [Key.Left, Key.Q]),
+            Held(Key.Space), _flySpeed, look[0], Axis([Key.R], [Key.F]) + look[1], look[2]);
+        static int Axis(Key[] plus, Key[] minus) => (plus.Any(Held) ? 1 : 0) - (minus.Any(Held) ? 1 : 0);
+    }
+
     static bool Typing => Keyboard.FocusedElement is TextBoxBase or PasswordBox;
 
     /// <summary>The server's feedback runs behind, so it must not pull a camera back while the keys move it.</summary>
@@ -63,7 +77,7 @@ public partial class MainWindow
         _keyboardTick = Stopwatch.GetTimestamp();
 
         // The keys are asked from Windows, because WPF does not see them while the WebRTC player has the focus.
-        var camera = InFront() && !Typing && ItemList.SelectedItem is WorldItem { IsMount: true } selected ? selected : null;
+        var camera = Played is null && InFront() && !Typing && ItemList.SelectedItem is WorldItem { IsMount: true } selected ? selected : null;
         int Axis(Key plus, Key minus) => camera is null ? 0 : (Held(plus) ? 1 : 0) - (Held(minus) ? 1 : 0);
         double forward = Axis(Key.W, Key.S), right = Axis(Key.D, Key.A), up = Axis(Key.LeftShift, Key.LeftCtrl);
         double pan = Axis(Key.E, Key.Q), tilt = Axis(Key.R, Key.F);

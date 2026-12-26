@@ -37,6 +37,42 @@ public static class Overlays
         return right == 0 ? default : new(right, top);
     }
 
+    /// <summary>
+    /// Writes the text of the camera in the lower left corner, above the map credits when it is too wide to stand beside them.
+    /// Returns the upper right corner of what it wrote.
+    /// </summary>
+    internal static Vector2 ForCameraText(OverlayPainter paint, OverlayStyle style, string text)
+    {
+        float left = 20 * paint.Scale, edge = 16 * paint.Scale;
+        var lines = text.ReplaceLineEndings("\n").Split('\n').SelectMany(l => Wrap(l, paint.Width - 2 * left, paint.TextWidth)).Select(TextOrder.LeftToRight).ToList();
+        var right = left + lines.Max(paint.TextWidth);
+        var bottom = paint.Height - (right + edge > paint.Width - paint.Credits.X ? paint.Credits.Y : 0) - edge;
+        var top = Math.Max(bottom - lines.Count * paint.LineHeight, 0);
+        for (var i = 0; i < lines.Count; i++) paint.Text(left, top + i * paint.LineHeight, lines[i], style.Paint, style.BackgroundPaint);
+        return new(right, top);
+    }
+
+    /// <summary>Breaks a line that is too wide between words, and a word that is too wide anywhere.</summary>
+    internal static IEnumerable<string> Wrap(string line, float room, Func<string, float> width)
+    {
+        while (width(line) > room)
+        {
+            // Whole letters only: some take two chars.
+            int fits = 0, space = 0;
+            foreach (var letter in line.EnumerateRunes())
+            {
+                if (fits > 0 && width(line[..(fits + letter.Utf16SequenceLength)]) > room) break;
+                fits += letter.Utf16SequenceLength;
+                if (fits < line.Length && line[fits] == ' ') space = fits;
+            }
+            if (fits == line.Length) break;
+            var end = space > 0 ? space : fits;
+            yield return line[..end];
+            line = line[end..].TrimStart(' ');
+        }
+        yield return line;
+    }
+
     /// <summary>In the order in which they are written, whichever was added first.</summary>
     public static (CameraOverlay Overlay, string Text)[] CameraLines(in SceneView view, double? ground)
     {
@@ -51,7 +87,7 @@ public static class Overlays
         ];
     }
 
-    internal static void ForEntity(OverlayPainter paint, MarkedEntity e, in SceneView view, Vector3 right, Vector3 up, Vector2 cameraText)
+    internal static void ForEntity(OverlayPainter paint, MarkedEntity e, in SceneView view, Vector3 right, Vector3 up, Vector2 cameraText, Vector2? cornerText)
     {
         var lens = new Lens(view, right, up, paint.Width, paint.Height);
         var toCamera = e.Frame.MatrixTo(view.Camera);
@@ -96,6 +132,7 @@ public static class Overlays
         var top = Math.Clamp(min.Y - 8 * paint.Scale - lines.Count * paint.LineHeight, 0, Math.Max(paint.Height - lines.Count * paint.LineHeight, 0));
         // The text about the camera stays readable.
         if (top < cameraText.Y && left < cameraText.X + 16 * paint.Scale) top = Math.Max(max.Y + 8 * paint.Scale, cameraText.Y + 8 * paint.Scale);
+        if (cornerText is { } corner && top + lines.Count * paint.LineHeight > corner.Y && left < corner.X + 16 * paint.Scale) top = corner.Y - 8 * paint.Scale - lines.Count * paint.LineHeight;
         foreach (var (line, style) in lines)
         {
             paint.Text(left, top, line, style.Paint, style.BackgroundPaint);

@@ -24,6 +24,7 @@
       <tr><td><code>height</code></td><td><code>AGL</code>: metres above the ground</td></tr>
       <tr><td><code>direction</code></td><td><code>PAN</code> from true north and <code>TILT</code> from the horizon</td></tr>
       <tr><td><code>hud</code></td><td>A flight HUD: airspeed in knots, altitude in feet above sea level, and a horizon</td></tr>
+      <tr><td><code>text</code></td><td>The <code>text</code> of the mount, in the lower left corner. Nothing while the mount has none.</td></tr>
     </tbody>
   </table>
 
@@ -36,7 +37,7 @@
       <tr><td><code>background</code></td><td>No</td><td>Behind the text, <code>#RRGGBB</code>. Default: black.</td></tr>
       <tr><td><code>backgroundOpacity</code></td><td>No</td><td>0 has no background and 1 hides what is behind the text. Default: 0.5.</td></tr>
       <tr><td><code>opacity</code></td><td>No</td><td>Of the whole overlay, 0 to 1. Default: 1.</td></tr>
-      <tr><td><code>thickness</code></td><td>No</td><td>Of the lines, 1 to 20 pixels of a full HD video. Default: 2.</td></tr>
+      <tr><td><code>thickness</code></td><td>No</td><td>Of the lines, 1 to 20 pixels of a full HD video. Default: 2. Not used by <code>text</code>.</td></tr>
     </tbody>
   </table>
 
@@ -64,6 +65,16 @@ PUT .../mounts/cam/overlays/direction</code></pre>
       <img class="map" src="images/map-camera-overlay-hud.jpg" width="880" height="440" alt="Map with the camera and the sector that it sees">
     </div>
     <img src="images/camera-overlay-hud.jpg" width="960" height="540" alt="A multirotor above a valley, with speed, altitude and a tilted horizon in green">
+  </section>
+
+  <section class="example">
+    <div>
+      <h3>Text in the corner</h3>
+<pre tabindex="0"><code>PATCH .../mounts/cam    {"text": "Gibraltar, over the harbour\n14:05"}
+PUT   .../mounts/cam/overlays/text</code></pre>
+      <p>The text is the mount's own, so you can change it while the video runs. A line that is too wide is broken between words, and a text that reaches the map credits moves above them. Entity labels move out of its way. Hebrew reads right to left, as it does for entities.</p>
+    </div>
+    <img src="images/camera-text.jpg" width="960" height="540" alt="A video with a text in the lower left corner, and a boat label above it">
   </section>
 
   <h2>Answer</h2>

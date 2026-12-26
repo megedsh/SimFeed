@@ -210,23 +210,32 @@ public sealed class Bridges
     /// <summary>The node at a place. Only ends of lines share one, because the lines of two bridges can also cross.</summary>
     int NodeAt(Vector2 p, bool shared)
     {
-        var square = Square(p, Same);
-        if (shared)
-            foreach (var s in Around(square))
-                foreach (var n in _nodeSquares.GetValueOrDefault(s, []))
-                    if (Vector2.Distance(_nodes[n].At, p) < Same) return n;
+        if (shared && SharedNode(p) is { } known) return known;
         _nodes.Add(new(p));
         if (shared)
         {
+            var square = Square(p, Same);
             if (!_nodeSquares.TryGetValue(square, out var list)) _nodeSquares[square] = list = [];
             list.Add(_nodes.Count - 1);
         }
         return _nodes.Count - 1;
     }
 
+    /// <summary>The end of another line at a place.</summary>
+    int? SharedNode(Vector2 p)
+    {
+        foreach (var s in Around(Square(p, Same)))
+            foreach (var n in _nodeSquares.GetValueOrDefault(s, []))
+                if (Vector2.Distance(_nodes[n].At, p) < Same) return n;
+        return null;
+    }
+
     void Add(Road road, Vector2[] points, bool bridge)
     {
-        // OpenStreetMap has lines with the same place twice, which have no direction there.
+        if (points.Length < 2) return;
+        // An end moves to where another line ends. After that, the point next to it can be at the same place.
+        points = [SharedNode(points[0]) is { } first ? _nodes[first].At : points[0], .. points[1..^1], SharedNode(points[^1]) is { } last ? _nodes[last].At : points[^1]];
+        // OpenStreetMap also has lines with the same place twice. There is no direction between such points.
         points = [.. points.Where((p, i) => i == 0 || Vector2.Distance(p, points[i - 1]) > 0.01f)];
         if (points.Length < 2) return;
         var line = new Line(road.Feature, road.Source, road.Own, bridge);
@@ -239,9 +248,9 @@ public sealed class Bridges
             for (var k = 1; k <= count; k++)
             {
                 var next = NodeAt(Vector2.Lerp(a, b, (float)k / count), i == points.Length - 1 && k == count);
-                var last = line.Nodes[^1];
-                if (next == last) continue;
-                Link(last, next, Vector2.Distance(_nodes[last].At, _nodes[next].At), slope);
+                var previous = line.Nodes[^1];
+                if (next == previous) continue;
+                Link(previous, next, Vector2.Distance(_nodes[previous].At, _nodes[next].At), slope);
                 line.Nodes.Add(next);
             }
         }
@@ -935,7 +944,8 @@ public sealed class Bridges
         if (i > 0 && i < line.Nodes.Count - 1) return side;
         var n = _nodes[line.Nodes[i]];
         var inside = line.Nodes[i == 0 ? 1 : i - 1];
-        var on = n.Links.Where(l => l.To != inside && !l.Beside).Select(l => Vector2.Normalize(_nodes[l.To].At - n.At)).ToList();
+        // The next point can be at the same place, and then there is no direction to it.
+        var on = n.Links.Where(l => l.To != inside && !l.Beside && Vector2.Distance(_nodes[l.To].At, n.At) > 0.01f).Select(l => Vector2.Normalize(_nodes[l.To].At - n.At)).ToList();
         if (on.Count != 1) return side;
         var next = i == 0 ? -on[0] : on[0];
         var turned = side + new Vector2(-next.Y, next.X);

@@ -564,10 +564,11 @@ public sealed unsafe class Renderer : IDisposable
     void DrawCredits(Target target)
     {
         if (_credits == 0) return;
-        float scale = Math.Max(target.Height / 1080f, 0.45f);
-        float w = _creditsSize.Width * scale * 2 / target.Width, h = _creditsSize.Height * scale * 2 / target.Height;
-        Overlay(_credits, 1 - w, 1 - h, 1, 1);   // bottom right, because rows go down
+        var size = CreditsIn(target.Height) * 2 / new Vector2(target.Width, target.Height);
+        Overlay(_credits, 1 - size.X, 1 - size.Y, 1, 1);   // bottom right, because rows go down
     }
+
+    Vector2 CreditsIn(int height) => new Vector2(_creditsSize.Width, _creditsSize.Height) * Math.Max(height / 1080f, 0.45f);
 
     /// <summary>A message and a bar instead of the world, while that is still loading.</summary>
     public void DrawMessage(string text, double progress, RenderSettings settings)
@@ -594,7 +595,7 @@ public sealed unsafe class Renderer : IDisposable
         var target = GetTarget(settings);
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, target.OutputBuffer);
         _gl.Viewport(0, 0, (uint)target.Width, (uint)target.Height);
-        _overlays.Begin(target.Width, target.Height);
+        _overlays.Begin(target.Width, target.Height, CreditsIn(target.Height));
         return _overlays;
     }
 

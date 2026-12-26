@@ -120,7 +120,7 @@ public static class BuildingUses
     /// <summary>The outer rings of a feature. Holes run the other way.</summary>
     static IEnumerable<Vector2[]> Outer(MapFeature f) => f.Kind == GeometryKind.Polygon ? f.Parts.Where(p => p.Length >= 3 && Area(p) > 0) : [];
 
-    static float Area(Vector2[] ring)
+    internal static float Area(Vector2[] ring)
     {
         var sum = 0f;
         for (var i = 1; i < ring.Length - 1; i++)

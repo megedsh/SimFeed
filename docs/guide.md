@@ -39,6 +39,9 @@ Its Samples panel starts and stops examples, such as planes that land, taxi and 
 Double-click an entity in the video to track it, and drag the video or press "Stop tracking" above it to stop. "Stop stream" above a video
 disconnects it, and "Start stream" connects it again. W A S D move the selected camera, left Shift and left Ctrl raise and lower it,
 Q and E pan, and R and F tilt. "Movement speed with the keys" in the Selected panel sets how fast it moves, from 3.6 to 1800 km/h.
+To fly a drone yourself, choose "Drone to fly" and double-click on the map, or start the sample "Manhattan". The same keys then fly the drone,
+and its camera follows it as in a third-person game. The arrows turn and climb too, Space is faster, and dragging the video and turning the wheel
+move the camera around the drone. When you select another camera, the drone hovers until you select its own camera again.
 Select an entity to change its width, height and length in metres. An empty field goes back to the usual size.
 It needs the WebView2 runtime, which Windows 11 has. With `--demo <folder>` it runs by itself and saves pictures. Add
 `--sample "Munich airport traffic"` to choose what it shows. `tools\run-tester.cmd` builds and starts the server and the tester together.
@@ -228,7 +231,7 @@ POST and PATCH of an entity accept only the fields of the request and answer 400
 | `…/mounts/{id}/camera` | PATCH: pan and tilt, or azimuth and elevation, hold, field of view, sensor, weather |
 | `…/mounts/{id}/tracking` | PUT: keep an entity in the middle. DELETE: stop |
 | `…/entities/{id}/overlays/{overlay}` | PUT adds and DELETE removes `id`, `position`, `velocity`, `boundingBox`, `classification` or `text`. With `?mountId=`, only in the video of that camera |
-| `…/mounts/{id}/overlays/{overlay}` | PUT adds and DELETE removes `fieldOfView`, `position`, `height`, `direction` or `hud` |
+| `…/mounts/{id}/overlays/{overlay}` | PUT adds and DELETE removes `fieldOfView`, `position`, `height`, `direction`, `hud` or `text` |
 | `…/mounts/{id}/snapshot.jpg` | GET: a picture straight from the renderer |
 | `…/mounts/{id}/whep` | POST: WebRTC (WHEP) |
 
@@ -244,12 +247,15 @@ An entity's overlay without a `mountId` is in every video. A camera can also hav
 which then replaces the common one there. Each is added and removed by itself, and a camera's entries go when it is deleted.
 
 `classification` and `text` show the values of the same names that an entity has. Set them when it is added, or change them
-while the video runs. Each can have up to 100 characters, `\n` starts a new line, and `""` takes the value off again. Without a
+while the video runs. A camera's `text` shows the `text` of its mount in the lower left corner, and works the same way, except
+that a line that is too long for the picture is broken. Each can have up to 100 characters, `\n` starts a new line, and `""` takes the value off again. Without a
 `classification`, the overlay says what the model is, such as "Fixed wing drone". Without a `text`, there is nothing to show.
 
 ```
 PATCH /api/worlds/{world}/entities/{entity}               { "classification": "Hostile UAV", "text": "Seen 14:05" }
 PUT   /api/worlds/{world}/entities/{entity}/overlays/text { "color": "#FFD040" }
+PATCH /api/worlds/{world}/mounts/{mount}                  { "text": "Gibraltar" }
+PUT   /api/worlds/{world}/mounts/{mount}/overlays/text    { "color": "#FFFFFF", "background": "#203040" }
 ```
 
 Letters come from the fonts of the server's computer, and one that no font has is a question mark. Hebrew is written from
@@ -327,11 +333,12 @@ All are under `SimFeed`.
 | `Map:Sources`, `Imagery:Sources`, `Elevation:Sources` | Where tiles come from, in order. See below |
 | `Streets:Sources` | The street map in the tester, in pictures. The video does not use it |
 | `Map:CacheDays`, `Streets:CacheDays`, `Imagery:CacheDays` | How long a tile is used without asking again when its server does not say (30, 7 and 365) |
-| `Map:BuildingTypesUrl` | The Overpass server that says what buildings are for. Empty turns it off. See below |
+| `Map:BuildingTypesUrl` | The Overpass server that says what buildings are for, and what roofs they have. Empty turns it off. See below |
 | `Imagery:Enabled`, `Strength` | Colours of the ground from satellite pictures, and how strong, 0 to 1 |
 | `Render:FinestZoom` | 14 to 19. Each step doubles the detail of the ground and roads close to the camera |
 | `Render:Trees`, `TreeDensity` | Trees on or off, and how many: 1 is normal, 0.5 is half |
 | `Render:BuildingWindows`, `RoadMarkings` | Windows and lane lines on or off |
+| `Render:RoofShapes` | Roofs in their shape, such as gabled or hipped, or all flat (`true`). See [below](#building-types-roofs-and-bridges) |
 | `Video:Default`, `Low`, `Medium`, `High` | Size, frame rate and bitrate of a camera without its own, and of each quality |
 | `Video:Minimum`, `Maximum` | The limits for them |
 | `Loading:Message`, `MaximumSeconds` | The message in the video until the place of a camera is loaded. 0 seconds turns it off |
@@ -426,7 +433,7 @@ the credit of the source itself.
 OpenStreetMap's [tile policy](https://operations.osmfoundation.org/policies/tiles/) asks a server like this one to say who
 runs it. Before other people use yours, set `UserAgent` to a name with a web address or an email address.
 
-### Building types and bridges
+### Building types, roofs and bridges
 
 Bridges come from the same two places. The map says which roads and railways are on a bridge, and which one is above the
 other, but not how high. SimFeed estimates that from what is below, from the towers, and from how steep a road can be. Tall
@@ -439,6 +446,20 @@ Windows depend on what a building is for: houses have few, towers have bands of 
 and car parks each have their own. The map tiles have only the shapes of buildings, so SimFeed asks OpenStreetMap about those
 near a camera, through an Overpass server. Answers stay on disk like the tiles. Until one is there, or when the server
 does not answer, the type is guessed from the shops, churches and districts in the map tiles, and from the building's size.
+
+The same answers say what roofs the buildings have. SimFeed draws the `roof:shape` values `gabled`, `hipped`, `half-hipped`,
+`gambrel`, `mansard`, `saltbox`, `skillion`, `round`, `pyramidal`, `cone`, `dome` and `onion`, in the `roof:colour` if there is one. The
+height comes from `roof:height`, `roof:angle` or `roof:levels`. Most roofs have none of these, so then it is a guess from the width of
+the building, and the building as a whole does not get higher. A `skillion` roof also needs a `roof:direction`. All other roofs are
+flat, and so are those of buildings with a courtyard or the shape of an L. A roof as high as its building makes a pyramid, as at
+Giza. Until the answer is there, every roof is flat and a pyramid is a box.
+
+A roof has its shape only where it is large enough in the picture to notice, about two rows in full HD, so distant towns cost no more
+to draw. Set `Render:RoofShapes` to `false` for flat roofs everywhere. Pyramids stay, because there the roof is the building.
+
+Some buildings are mapped in parts, with an outline of the whole that the map tiles mark as hidden in 3D. SimFeed draws such an
+outline after all when none of its parts reach the ground and they start at the height where it ends, or when it has no parts.
+Otherwise the parts would float.
 
 The built-in address is the public server of the OpenStreetMap community. It is meant for small personal use, not for
 products or many users. For those, run your own Overpass server or set `Map:BuildingTypesUrl` to `""`.

@@ -15,7 +15,7 @@ All bodies are JSON. Errors answer with `{"error": "…"}`. There is no authenti
 | `…/mounts/{id}/camera` | PATCH: `pan`, `tilt` or `azimuth`, `elevation`; `hold`, `fieldOfView`, `sensor`, `weather` |
 | `…/mounts/{id}/tracking` | PUT `{"entityId": "…"}`, DELETE |
 | `…/entities/{id}/overlays/{overlay}` | PUT, DELETE: `id`, `position`, `velocity`, `boundingBox`, `classification`, `text` |
-| `…/mounts/{id}/overlays/{overlay}` | PUT, DELETE: `fieldOfView`, `position`, `height`, `direction`, `hud` |
+| `…/mounts/{id}/overlays/{overlay}` | PUT, DELETE: `fieldOfView`, `position`, `height`, `direction`, `hud`, `text` |
 | `…/mounts/{id}/snapshot.jpg` | GET |
 
 ## Entity

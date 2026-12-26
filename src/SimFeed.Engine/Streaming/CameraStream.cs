@@ -75,6 +75,11 @@ sealed class WorldView : IDisposable
     {
         if (UpdatedAt == now) return;
         UpdatedAt = now;
+        World.BetweenSteps(() => TakeChanges(now));
+    }
+
+    void TakeChanges(long now)
+    {
         var report = _changes.Pop();
         // Deleted ones first, because one that was added again under the same id is in both lists.
         foreach (var d in report.Deleted)
@@ -130,6 +135,8 @@ sealed class WorldView : IDisposable
     }
 
     public Rig? Mount(string id) => _rigs.GetValueOrDefault(id);
+    /// <summary>Where an entity is at a time, as its telemetry says and not on the ground.</summary>
+    internal double Altitude(string entityId, long at) => _entities[entityId].Motion.At(at)[2];
 
     /// <summary>
     /// Turns a camera to the entity that it tracks, to where this frame shows both of them, and tells the world, which

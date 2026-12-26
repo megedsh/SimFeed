@@ -25,6 +25,7 @@
       <tr><td><code>coordinates</code></td><td>No</td><td>The new place: <code>[longitude, latitude, altitude]</code>.</td></tr>
       <tr><td><code>orientation</code></td><td>No</td><td>The new <code>heading</code>, <code>pitch</code> and <code>roll</code>. Send all three: one that you leave out becomes 0.</td></tr>
       <tr><td><code>name</code></td><td>No</td><td>A new human-readable name, such as "South gate camera".</td></tr>
+      <tr><td><code>text</code></td><td>No</td><td>The new text: up to 100 characters, <code>\n</code> starts a new line, and <code>""</code> takes it off. Left out, it stays.</td></tr>
       <tr><td><code>quality</code></td><td>No</td><td><code>low</code>, <code>medium</code>, <code>high</code> or <code>custom</code>. A running video changes at once, but some RTSP players have to connect again.</td></tr>
       <tr><td><code>video</code></td><td>With <code>custom</code></td><td>Your own numbers, only for the quality <code>custom</code>, as in <a href="add-mount.html">Add a mount</a>.</td></tr>
     </tbody>
@@ -71,6 +72,7 @@
   <h2>Answer</h2>
   <ul>
     <li><code>PATCH</code> and <code>GET</code> answer <code>200</code> with the whole mount. Its <code>quality</code> is <code>custom</code> only when the numbers in <code>video</code> are not those of another one. It always has <code>azimuth</code> and <code>elevation</code> of the camera, and <code>hold</code> when it is true. Without an id, <code>GET</code> answers with a list of them all.</li>
+    <li>The answer has <code>text</code> when the mount has one.</li>
     <li><code>DELETE</code> answers <code>204</code> and ends the video.</li>
     <li><code>404</code> when there is no such world or mount, and <code>400</code> when a value is not allowed, with <code>custom</code> but no <code>video</code>, or with <code>video</code> and another quality.</li>
   </ul>

@@ -10,11 +10,11 @@ namespace SimFeed.Engine.Map;
 /// A building in OpenStreetMap: the box around it, and what its tags say it is for. Or a bridge, with its structure, such
 /// as "suspension".
 /// </summary>
-public sealed record OsmBuilding(Box Box, BuildingUse Use, bool HasShops, string Structure = "");
+public sealed record OsmBuilding(Box Box, BuildingUse Use, bool HasShops, string Structure = "", Roof? Roof = null);
 
 /// <summary>
-/// The kinds of buildings, straight from OpenStreetMap, for the map tiles close to a camera. The server for this is slow
-/// and shared by everyone, so it gets one request at a time, the newest first. Its answers stay on disk, and nothing ever
+/// The kinds of buildings and their roofs, straight from OpenStreetMap, for the map tiles close to a camera. The server for this is slow
+/// and shared by everyone, so it gets one request at a time: first the tiles near a camera, and of those the newest. Its answers stay on disk, and nothing ever
 /// waits for it.
 /// </summary>
 public sealed class OsmBuildings(EngineOptions options, TileDownloader downloader, ILogger log)
@@ -34,36 +34,37 @@ public sealed class OsmBuildings(EngineOptions options, TileDownloader downloade
     readonly TimeSpan _maxAge = TimeSpan.FromDays(options.Map.CacheDays);
     readonly ConcurrentDictionary<TileKey, Lazy<Task<(IReadOnlyList<OsmBuilding>? Known, Task<IReadOnlyList<OsmBuilding>?>? Coming)>>> _tiles = new();
     readonly ConcurrentQueue<TileKey> _order = new();
-    readonly List<(TileKey Key, TaskCompletionSource<IReadOnlyList<OsmBuilding>?> Done)> _waiting = [];
+    readonly List<(TileKey Key, bool Near, TaskCompletionSource<IReadOnlyList<OsmBuilding>?> Done)> _waiting = [];
     bool _working;
 
     /// <summary>
-    /// What is known now, and for a tile that is near a camera also the download that will bring more. That ends with null
-    /// when the tile was dropped.
+    /// What is known now, and for a tile that is near a camera, or wanted from far away, also the download that will bring
+    /// more. That ends with null when the tile was dropped.
     /// </summary>
-    public async Task<(IReadOnlyList<OsmBuilding>? Known, Task<IReadOnlyList<OsmBuilding>?>? Coming)> FindAsync(TileKey key, bool near, CancellationToken ct)
+    public async Task<(IReadOnlyList<OsmBuilding>? Known, Task<IReadOnlyList<OsmBuilding>?>? Coming)> FindAsync(TileKey key, bool near, bool wanted, CancellationToken ct)
     {
         if (_url.Length == 0) return default;
-        if (!near && !_tiles.ContainsKey(key)) return (await StoredAsync(key), null);
+        if (!near && !wanted && !_tiles.ContainsKey(key)) return (await StoredAsync(key), null);
         var entry = _tiles.GetOrAdd(key, k =>
         {
             _order.Enqueue(k);
-            return new(() => StartAsync(k));
+            return new(() => StartAsync(k, near));
         });
         while (_tiles.Count > MaxKept && _order.TryDequeue(out var old)) _tiles.TryRemove(old, out _);
         var (known, coming) = await entry.Value.WaitAsync(ct);
+        if (near && coming is { IsCompleted: false }) Hurry(key);
         return coming is { IsCompletedSuccessfully: true, Result: { } newer } ? (newer, null) : (known, coming);
     }
 
     /// <summary>Only reads the disk. What the server has to be asked for comes later. Until then, an old answer is better than a guess.</summary>
-    async Task<(IReadOnlyList<OsmBuilding>? Known, Task<IReadOnlyList<OsmBuilding>?>? Coming)> StartAsync(TileKey key)
+    async Task<(IReadOnlyList<OsmBuilding>? Known, Task<IReadOnlyList<OsmBuilding>?>? Coming)> StartAsync(TileKey key, bool near)
     {
         var known = await StoredAsync(key);
         if (known is not null && downloader.FreshFor(Folder, key, ".xml", _maxAge) > TimeSpan.Zero) return (known, null);
         var done = new TaskCompletionSource<IReadOnlyList<OsmBuilding>?>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_waiting)
         {
-            _waiting.Add((key, done));
+            _waiting.Add((key, near, done));
             if (_waiting.Count > MaxWaiting) Drop();
             if (!_working) _ = Task.Run(WorkAsync);
             _working = true;
@@ -84,10 +85,24 @@ public sealed class OsmBuildings(EngineOptions options, TileDownloader downloade
         }
     }
 
+    /// <summary>A camera came near a tile that was only wanted from far away.</summary>
+    void Hurry(TileKey key)
+    {
+        lock (_waiting)
+        {
+            var i = _waiting.FindIndex(w => w.Key == key && !w.Near);
+            if (i < 0) return;
+            var tile = _waiting[i];
+            _waiting.RemoveAt(i);
+            _waiting.Add(tile with { Near = true });
+        }
+    }
+
     void Drop()
     {
-        var (key, done) = _waiting[0];
-        _waiting.RemoveAt(0);
+        var i = Math.Max(_waiting.FindIndex(w => !w.Near), 0);
+        var (key, _, done) = _waiting[i];
+        _waiting.RemoveAt(i);
         _tiles.TryRemove(key, out _);   // so that it can be asked for again
         done.SetResult(null);
     }
@@ -96,13 +111,15 @@ public sealed class OsmBuildings(EngineOptions options, TileDownloader downloade
     {
         for (var failures = 0; ;)
         {
-            (TileKey Key, TaskCompletionSource<IReadOnlyList<OsmBuilding>?> Done) next;
+            (TileKey Key, bool Near, TaskCompletionSource<IReadOnlyList<OsmBuilding>?> Done) next;
             lock (_waiting)
             {
                 _working = _waiting.Count > 0;
                 if (!_working) return;
-                next = _waiting[^1];
-                _waiting.RemoveAt(_waiting.Count - 1);
+                var i = _waiting.FindLastIndex(w => w.Near);
+                if (i < 0) i = _waiting.Count - 1;
+                next = _waiting[i];
+                _waiting.RemoveAt(i);
             }
             var pause = Rest;
             try
@@ -115,7 +132,7 @@ public sealed class OsmBuildings(EngineOptions options, TileDownloader downloade
             {
                 pause = TimeSpan.FromSeconds(Math.Min(FirstPause.TotalSeconds * Math.Pow(2, failures++), LongestPause.TotalSeconds));
                 log.LogInformation("OpenStreetMap does not say yet what the buildings of tile {Tile} are for, so that is guessed from the map. The next request is in {Pause} s: {Reason}", next.Key, pause.TotalSeconds, e.Message);
-                lock (_waiting) _waiting.Insert(0, next);   // the others first, in case it is this tile's fault
+                lock (_waiting) _waiting.Insert(0, next with { Near = false });   // the others first, in case it is this tile's fault
             }
             await Task.Delay(pause);
         }
@@ -147,7 +164,7 @@ public sealed class OsmBuildings(EngineOptions options, TileDownloader downloade
             {
                 var (use, shops) = UseOf(tags);
                 if (tags.TryGetValue("bridge:structure", out var structure)) result.Add(new(b, use, false, structure));
-                else if (use != BuildingUse.Unknown || shops) result.Add(new(b, use, shops));
+                else if (Roof.Of(tags) is var roof && (use != BuildingUse.Unknown || shops || roof is not null)) result.Add(new(b, use, shops, Roof: roof));
             }
         }
         return result;

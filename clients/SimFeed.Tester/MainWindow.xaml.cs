@@ -35,7 +35,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        ToolBox.ItemsSource = new[] { "Nothing", CameraTool }.Concat(Enum.GetNames<EntityModel>());
+        ToolBox.ItemsSource = new[] { "Nothing", CameraTool, FlyTool }.Concat(Enum.GetNames<EntityModel>());
         ToolBox.SelectedIndex = 0;
         ItemList.ItemsSource = _items;
         SampleList.ItemsSource = Sample.All;
@@ -171,6 +171,7 @@ public partial class MainWindow : Window
 
     void Forget(string id)
     {
+        EndFlight(id);
         if (Find(id) is not { } item) return;
         _items.Remove(item);
         RemoveMarker(item);
@@ -185,7 +186,7 @@ public partial class MainWindow : Window
             if (Find(m.Id) is not { } item) continue;
             item.Camera = m.Camera;
             item.TrackedId = m.TrackedEntityId;
-            if (item.Speed != 0 || Flown(item) || JustSent(item)) continue;   // this program is the one that moves it
+            if (Drives(item) || Flown(item) || JustSent(item)) continue;   // this program is the one that moves it
             item.Position = m.Coordinates;
             item.Heading = m.Orientation.Heading;
         }
@@ -195,9 +196,10 @@ public partial class MainWindow : Window
     void ShowEntity(EntityFeedbackMessage feedback)
     {
         if (Find(feedback.Id) is not { } item) return;
-        if (item.Speed != 0 || Flown(item) || JustSent(item)) return;   // this program is the one that moves it
+        if (Drives(item) || Flown(item) || JustSent(item)) return;   // this program is the one that moves it
         item.Position = feedback.Coordinates;
         item.Heading = feedback.Orientation.Heading;
+        if (!Typing && FlightOf(item) is { } flight) item.Height = flight.Height;
     }
 
     internal async Task<WorldItem> CreateAsync(string kind, double latitude, double longitude, double? height = null)
@@ -225,7 +227,7 @@ public partial class MainWindow : Window
     {
         var seconds = Stopwatch.GetElapsedTime(_lastMotion).TotalSeconds;
         _lastMotion = Stopwatch.GetTimestamp();
-        foreach (var item in _items.Where(i => i.Speed != 0)) Send(item, item.After(seconds));
+        foreach (var item in _items.Where(Drives)) Send(item, item.After(seconds));
         if (_ptz is not null) SendPtz();   // it has to be repeated for as long as the button is held
     }
 
@@ -234,15 +236,22 @@ public partial class MainWindow : Window
 
     void Send(WorldItem item, GeoPosition position)
     {
+        var flight = FlightOf(item);
+        if (flight is not null && item.IsMount) return;   // it stays behind its drone
         item.Position = position;
         item.SentAt = Stopwatch.GetTimestamp();
+        if (flight is not null)
+        {
+            flight.Place(position, item.Heading);
+            return;
+        }
         if (_live is not { } live) return;
         _ = item.IsMount ? live.MoveMountAsync(item.Id, position, new(item.Heading)) : live.MoveEntityAsync(item.Id, position, new(item.Heading));
     }
 
     void SendPtz()
     {
-        if (_live is not { } live || ItemList.SelectedItem is not WorldItem { Camera: { } camera } item) return;
+        if (_live is not { } live || ItemList.SelectedItem is not WorldItem { Camera: { } camera } item || Played is not null) return;
         var speed = camera.FieldOfView / 3;   // slower when zoomed in, so that it feels the same
         var r = _ptz ?? _keyPtz ?? [0, 0, 0];
         _ = live.SendAsync(new PtzMessage { MountId = item.Id, PanRate = r[0] * speed, TiltRate = r[1] * speed, ZoomRate = r[2] });
@@ -321,8 +330,11 @@ public partial class MainWindow : Window
         if (((FrameworkElement)sender).DataContext is WorldItem item) await DeleteAsync(item);
     }
 
-    Task DeleteAsync(WorldItem item) =>
-        Try(() => item.IsMount ? _client!.DeleteMountAsync(_worldId, item.Id) : _client!.DeleteEntityAsync(_worldId, item.Id));
+    Task DeleteAsync(WorldItem item)
+    {
+        EndFlight(item.Id);   // before the server gets telemetry for something that is gone
+        return Try(() => item.IsMount ? _client!.DeleteMountAsync(_worldId, item.Id) : _client!.DeleteEntityAsync(_worldId, item.Id));
+    }
 
     // ---- the video
 

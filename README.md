@@ -14,6 +14,10 @@ Your software moves things, and SimFeed streams what the cameras see, anywhere o
 | **Boats, drones, birds and people** | **Weather and sun** |
 | ![A boat, drones and birds on Lake Zurich](docs/images/sea-and-air.gif) | ![Lower Manhattan, from clear sky to clouds](docs/images/weather.gif) |
 
+**Camera following drone**
+
+![A camera following an orange drone over Giza, the Grand Canyon, Dubai, Manhattan, Rio de Janeiro, Gibraltar, Mount Fuji and Venice](docs/images/drone-supercut.gif)
+
 ## How it fits
 
 ![The camera operator controls your simulator, which sends PTZ, entities and world to SimFeed, and SimFeed sends video back to the operator](docs/images/how-it-fits.svg)

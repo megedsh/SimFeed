@@ -166,7 +166,7 @@ async function showWeather(item) {
 
 // ---- overlays
 
-const cameraOverlays = ['fieldOfView', 'position', 'height', 'direction', 'hud'];
+const cameraOverlays = ['fieldOfView', 'position', 'height', 'direction', 'hud', 'text'];
 const entityOverlays = ['id', 'position', 'velocity', 'boundingBox', 'classification', 'text'];
 const overlayColors = { Green: '#40FF60', Yellow: '#FFD040', Red: '#FF6050', Blue: '#60B0FF', White: '#FFFFFF' };
 let overlayColor = overlayColors.Green;
@@ -193,11 +193,13 @@ async function showOverlays(item) {
   const worldId = state.worldId;
   const title = element('strong', { textContent: 'Show in the video' });
   if (item.kind === 'camera') {
-    const on = new Set((await client.mount(worldId, item.id)).overlays.map(o => o.overlay));
+    const mount = await client.mount(worldId, item.id);
+    const on = new Set(mount.overlays.map(o => o.overlay));
     if (item !== state.selected) return;
     $('overlays').replaceChildren(title, ...cameraOverlays.map(overlay => check(overlay, on.has(overlay), show => show
       ? client.addCameraOverlay(worldId, item.id, overlay)
-      : client.removeCameraOverlay(worldId, item.id, overlay))));
+      : client.removeCameraOverlay(worldId, item.id, overlay))),
+      label(mount.text, 'Any text.', text => client.updateMount(worldId, item.id, { text })));
     return;
   }
   const [entity, cameras] = await Promise.all([client.entity(worldId, item.id), client.mounts(worldId)]);

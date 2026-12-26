@@ -7,13 +7,14 @@ using MapControl;
 
 namespace SimFeed.Tester;
 
-/// <summary>The markers on the map, and adding things by clicking on it.</summary>
+/// <summary>The markers on the map, and adding things by double-clicking on it.</summary>
 public partial class MainWindow
 {
     // Seen from above, looking north: the body of a camera with its lens in front, and an arrow for everything else.
     const string CameraShape = "M 5,8 H 9 V 5 L 6,0 H 16 L 13,5 V 8 H 17 V 22 H 5 Z", ArrowShape = "M 11,0 L 20,22 L 11,17 L 2,22 Z";
     readonly Dictionary<WorldItem, List<FrameworkElement>> _markers = [];
     Point _pressed;
+    bool _doubleClick;
 
     void AddMarker(WorldItem item)
     {
@@ -45,6 +46,7 @@ public partial class MainWindow
         {
             marker.ReleaseMouseCapture();
             e.Handled = true;
+            if (FlightOf(item) is not null && !JustSent(item)) return;   // only selected, and it flies on
             await Try(() => PlaceAsync(item, item.Position.Latitude, item.Position.Longitude));   // to its height above the ground there
         };
         var shapes = new List<FrameworkElement> { holder };
@@ -69,18 +71,22 @@ public partial class MainWindow
         foreach (var shape in shapes) WorldMap.Children.Remove(shape);
     }
 
-    void Map_Down(object sender, MouseButtonEventArgs e) => _pressed = e.GetPosition(WorldMap);
+    void Map_Down(object sender, MouseButtonEventArgs e)
+    {
+        _pressed = e.GetPosition(WorldMap);
+        _doubleClick = e.ClickCount == 2;   // only a press counts the clicks, a release always says 1
+    }
 
     async void Map_Up(object sender, MouseButtonEventArgs e)
     {
         var at = e.GetPosition(WorldMap);
         var kind = (string)ToolBox.SelectedItem;
-        if (kind == "Nothing" || (at - _pressed).Length > 4 || Mouse.Captured is System.Windows.Shapes.Path || WorldMap.ViewToLocation(at) is not { } place) return;
+        if (!_doubleClick || kind == "Nothing" || (at - _pressed).Length > 4 || Mouse.Captured is System.Windows.Shapes.Path || WorldMap.ViewToLocation(at) is not { } place) return;
         await Try(async () =>
         {
             if (_worldId.Length == 0) await OpenAsync(null);
-            var item = await CreateAsync(kind, place.Latitude, Location.NormalizeLongitude(place.Longitude));
-            ItemList.SelectedItem = item;
+            var longitude = Location.NormalizeLongitude(place.Longitude);
+            ItemList.SelectedItem = await (kind == FlyTool ? FlyFromAsync(place.Latitude, longitude) : CreateAsync(kind, place.Latitude, longitude));
         });
     }
 }

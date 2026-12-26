@@ -26,7 +26,7 @@
             <TextBlock Text="or world id" VerticalAlignment="Center" Margin="6,0" />
             <TextBox x:Name="WorldBox" Width="250" VerticalContentAlignment="Center" Margin="0,0,6,0" />
             <Button Content="Open" Click="OpenWorld_Click" />
-            <TextBlock Text="Click on the map to add" VerticalAlignment="Center" Margin="12,0,6,0" />
+            <TextBlock Text="Double-click on the map to add" VerticalAlignment="Center" Margin="12,0,6,0" />
             <ComboBox x:Name="ToolBox" Width="110" />
             <Button Content="Save pictures of both streams" Click="Save_Click" Margin="18,0,0,0" />
         </WrapPanel>

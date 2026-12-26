@@ -22,6 +22,7 @@
       <tr><td><code>coordinates</code></td><td class="yes">Yes</td><td>Where the camera is: <code>[longitude, latitude, altitude]</code>. To stand above the ground, add the height to the <a href="server.html">ground height</a> there.</td></tr>
       <tr><td><code>id</code></td><td>No</td><td>Your own id, with the same rules as for an entity. Default: the server makes one.</td></tr>
       <tr><td><code>name</code></td><td>No</td><td>A human-readable name, such as "North gate camera". Default: "Camera".</td></tr>
+      <tr><td><code>text</code></td><td>No</td><td>Shown in the lower left corner of the video by the <a href="camera-overlays.html">text overlay</a>. Up to 100 characters, <code>\n</code> starts a new line. Default: none.</td></tr>
       <tr><td><code>orientation</code></td><td>No</td><td><code>heading</code>, <code>pitch</code> and <code>roll</code> of the mount, in degrees. The camera turns with it. Default: 0, which looks north and level.</td></tr>
       <tr><td><code>camera</code></td><td>No</td><td>Where the camera points: <code>pan</code>, <code>tilt</code>, <code>fieldOfView</code> (default 60), <code>sensor</code> and <code>weather</code>. See <a href="point-camera.html">Point the camera</a>.</td></tr>
       <tr><td><code>quality</code></td><td>No</td><td>Of the video: <code>low</code>, <code>medium</code>, <code>high</code> or <code>custom</code>. Default: <code>custom</code> with <code>video</code>, otherwise the server's setting, normally 1920×1080 at 30 frames per second.</td></tr>

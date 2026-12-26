@@ -199,6 +199,7 @@ public static class GroundPainter
             ("wood", _) => 215,
             ("grass", "park" or "garden" or "village_green") => 28,
             ("wetland", _) => 10,
+            ("sand" or "rock" or "ice", _) => 0,   // also in a district, such as the desert around the pyramids of Giza
             _ => null,
         });
         Draw("landuse", f => f.Text("class") is "pitch" or "playground" or "stadium" or "track" or "quarry" ? 0 : null);
@@ -251,25 +252,38 @@ public static class GroundPainter
     /// <summary>Metres.</summary>
     public const int TowerHeight = 25;
 
+    /// <summary>Whether a map tile, without its neighbours, has many towers.</summary>
+    public static bool HasTowers(Dictionary<string, List<MapFeature>> map) =>
+        map.GetValueOrDefault("building")?.Count(f => f.Number("render_height") >= TowerHeight) > 20;
+
+    /// <summary>Metres around a map tile with many towers in which it counts less and less.</summary>
+    const float TowersReach = 200;
+
     /// <summary>
     /// How much each of the elevation points is in a built-up place. Elevation data often shows buildings as hills, also
     /// those that the map does not have, or that are gone since. So whole districts count, not only mapped buildings.
+    /// The map tiles with many towers are given by where they are from the one of the area, which is 0, 0.
     /// </summary>
-    public static byte[]? BuiltMask(Dictionary<string, List<MapFeature>> map, TileKey key, MapArea area, int cells)
+    public static byte[]? BuiltMask(Dictionary<string, List<MapFeature>> map, IReadOnlyList<Vector2> withTowers, TileKey key, MapArea area, int cells)
     {
         // Between towers, everything counts: there, a small hill is more often something that was built.
-        if (map.GetValueOrDefault("building")?.Count(f => f.Number("render_height") >= TowerHeight) > 20)
+        // It depends only on the place, or the grounds of two tiles do not meet at their border.
+        var towers = withTowers.Count == 0 ? null : new byte[(cells + 3) * (cells + 3)];
+        for (var i = 0; i < towers?.Length; i++)
         {
-            var all = new byte[(cells + 3) * (cells + 3)];
-            Array.Fill(all, (byte)255);
-            return all;
+            var p = (new Vector2(i % (cells + 3) - 1, i / (cells + 3) - 1) / cells + area.Offset) / area.Scale;
+            var away = withTowers.Min(t => Vector2.Distance(p, Vector2.Clamp(p, t, t + Vector2.One))) * (float)area.Tile.GroundSize;
+            var share = Math.Clamp(1 - away / TowersReach, 0, 1);
+            towers[i] = (byte)(255 * share * share * (3 - 2 * share) + 0.5f);
         }
+        if (withTowers.Contains(Vector2.Zero)) return towers;
         var perMeter = (float)(cells / key.GroundSize);
         var buildings = PointMask(map, "building", f => f.Number("render_height") >= 6, area, cells, perMeter, 40, 25);
         var districts = PointMask(map, "landuse", f => f.Text("class") is "residential" or "commercial" or "retail" or "industrial" or "railway" or "school" or "university" or "college" or "hospital" or "bus_station" or "stadium" or "garages", area, cells, perMeter, 20, 60);
         var built = buildings is null || districts is null ? buildings ?? districts : Highest(buildings, districts);
         var airfields = AirfieldMask(map, key, area, cells);
-        return built is null || airfields is null ? built ?? airfields : Highest(built, airfields);
+        built = built is null || airfields is null ? built ?? airfields : Highest(built, airfields);
+        return built is null || towers is null ? built ?? towers : Highest(built, towers);
     }
 
     /// <summary>Airports are level ground too, also the grass between their runways.</summary>

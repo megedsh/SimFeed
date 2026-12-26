@@ -120,6 +120,8 @@ namespace SimFeed.Contracts
         /// mount. On a mount that stands still, the speed is 0.
         /// </summary>
         Hud,
+        /// <summary>The Text of the mount, in the lower left corner. Nothing while it has none.</summary>
+        Text,
     }
 
     /// <summary>What can be shown about an entity, in every video that sees it.</summary>
@@ -366,6 +368,8 @@ namespace SimFeed.Contracts
         /// <summary>The quality that has these video settings, or custom when none has.</summary>
         public VideoQuality Quality { get; set; }
         public StreamAddresses Streams { get; set; } = new StreamAddresses();
+        /// <summary>What the Text overlay of the camera says.</summary>
+        public string? Text { get; set; }
         /// <summary>Added and removed one at a time, each with its own request.</summary>
         public CameraOverlayState[] Overlays { get; set; } = Array.Empty<CameraOverlayState>();
     }
@@ -393,6 +397,8 @@ namespace SimFeed.Contracts
         public VideoSettings? Video { get; set; }
         /// <summary>Left out, custom when there are video settings, otherwise the server's setting Video:Default.</summary>
         public VideoQuality? Quality { get; set; }
+        /// <summary>What the Text overlay of the camera says, up to 100 characters. "\n" starts a new line.</summary>
+        public string? Text { get; set; }
     }
 
     public sealed class UpdateMountRequest
@@ -404,6 +410,8 @@ namespace SimFeed.Contracts
         public VideoSettings? Video { get; set; }
         /// <summary>A stream that is running changes at once. Left out, custom when there are video settings, otherwise it stays.</summary>
         public VideoQuality? Quality { get; set; }
+        /// <summary>What the Text overlay of the camera says, up to 100 characters. "\n" starts a new line, and "" takes the text off.</summary>
+        public string? Text { get; set; }
     }
 
     /// <summary>Only the values that are present change.</summary>

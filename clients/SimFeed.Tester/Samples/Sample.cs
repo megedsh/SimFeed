@@ -15,7 +15,7 @@ public abstract class Sample : INotifyPropertyChanged
         new CounterUav(),
         new DroneRace(),
         new Movers(),
-        new Place("Manhattan", "Thousands of buildings", new Camera("Midtown", 40.7560, -73.9870, 340, 205, -14, 60), new Camera("From the harbour", 40.6930, -74.0230, 300, 28, -10, 55)),
+        new DroneGame(),
         new Place("Grand Canyon", "Only terrain", new Camera("From the rim", 36.0617, -112.1077, 2165, 15, -10, 60), new Camera("In the canyon", 36.0950, -112.1130, 1000, 300, 0, 65)),
     ];
 
@@ -24,6 +24,9 @@ public abstract class Sample : INotifyPropertyChanged
     public abstract string Name { get; }
     public abstract string About { get; }
     public bool Running { get => _running; set { _running = value; PropertyChanged?.Invoke(this, new(nameof(Running))); } }
+
+    /// <summary>The drone that the user flies in this sample, if there is one. It is there once the world is built.</summary>
+    public virtual Flight? Flight => null;
 
     /// <summary>Fills the new world. The tester shows the first camera.</summary>
     public abstract Task BuildAsync(SimFeedClient client, string worldId);

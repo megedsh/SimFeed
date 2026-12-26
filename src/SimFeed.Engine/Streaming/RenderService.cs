@@ -264,7 +264,8 @@ public sealed partial class RenderService(
             var aboveSea = frame.Origin.Altitude - Geoid.Undulation(p[0], p[1]);
             Hud.Draw(paint, hud, HudReading.Of(rig.Speed.At(now, frame), aboveSea, p[4], p[5]), written.Y);
         }
-        foreach (var e in _marked) Overlays.ForEntity(paint, e, view, look.Right, look.Up, written);
+        Vector2? corner = rig.Overlays.Of(CameraOverlay.Text) is { } style && rig.Info.Text is { } text ? Overlays.ForCameraText(paint, style, text) : null;
+        foreach (var e in _marked) Overlays.ForEntity(paint, e, view, look.Right, look.Up, written, corner);
         paint.End();
         return true;
     }

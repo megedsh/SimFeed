@@ -53,6 +53,11 @@ public partial class MainWindow
     internal void Aim(double right, double down, double zoomSteps)
     {
         if (_watched is not { Camera: { } now } mount) return;
+        if (Played is { } flight)
+        {
+            flight.Look(right, down, zoomSteps);
+            return;
+        }
         // Feedback runs a little behind, so a movement goes on from where it was, not from the last feedback.
         if (_aim is null || Stopwatch.GetElapsedTime(_aimedAt).TotalSeconds > 0.7) _aim = new() { Pan = now.Pan, Tilt = now.Tilt, FieldOfView = now.FieldOfView };
         // While the server turns the camera, only the zoom goes on from here.
@@ -97,6 +102,7 @@ public partial class MainWindow
     internal async Task TrackAsync(double x, double y)
     {
         if (_watched is not { } mount || _client is not { } client || x is < 0 or > 1 || y is < 0 or > 1) return;
+        if (Played is not null) return;   // the flight aims this camera
         await Try(async () =>
         {
             mount.TrackedId = (await client.TrackAtAsync(_worldId, mount.Id, x, y)).TrackedEntityId;

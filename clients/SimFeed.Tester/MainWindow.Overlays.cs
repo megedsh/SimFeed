@@ -24,11 +24,16 @@ public partial class MainWindow
             var switches = new List<UIElement> { new TextBlock { Text = "Show in the video", Margin = new(0, 0, 0, 2) } };
             if (item.IsMount)
             {
-                var on = (await _client!.GetMountAsync(_worldId, item.Id)).Overlays.Select(o => o.Overlay).ToHashSet();
+                var mount = await _client!.GetMountAsync(_worldId, item.Id);
+                var on = mount.Overlays.Select(o => o.Overlay).ToHashSet();
                 foreach (var overlay in Enum.GetValues<CameraOverlay>())
+                {
                     switches.Add(Switch(overlay == CameraOverlay.Hud ? "HUD" : Words(overlay.ToString()), on.Contains(overlay), show => show
                         ? _client!.AddOverlayAsync(_worldId, item.Id, overlay)
                         : _client!.RemoveOverlayAsync(_worldId, item.Id, overlay)));
+                    if (overlay == CameraOverlay.Text)
+                        switches.Add(Label(mount.Text, "Any text.", value => _client!.UpdateMountAsync(_worldId, item.Id, new() { Text = value })));
+                }
             }
             else
             {

@@ -21,6 +21,33 @@ public class WorldTests
         Assert.Equal((48.36, 11.79, 520, 12), (back.Coordinates!.Latitude, back.Coordinates.Longitude, back.Coordinates.Altitude, back.VelocityEnu!.Up));
     }
 
+    /// <summary>A camera that flies with a drone would otherwise show it jump back and forth.</summary>
+    [Fact]
+    public async Task A_frame_has_all_of_a_message_or_nothing_of_it()
+    {
+        var w = World();
+        w.AddEntity(new() { Id = "drone", Model = EntityModel.Drone, Coordinates = Place });
+        w.AddMount(new() { Id = "cam", Coordinates = Place });
+        using var view = new WorldView(w);
+        var sending = Task.Run(() =>
+        {
+            for (var i = 1; i <= 30000; i++)
+            {
+                var at = new GeoPosition(Place.Latitude, Place.Longitude, Place.Altitude + i % 1000);
+                w.Apply(new TelemetryMessage { Entities = [new() { Id = "drone", Coordinates = at }], Mounts = [new() { Id = "cam", Coordinates = at }] });
+            }
+        });
+        var apart = 0;
+        while (!sending.IsCompleted)
+        {
+            view.Update(Stopwatch.GetTimestamp());
+            var later = Stopwatch.GetTimestamp() + 10 * Stopwatch.Frequency;   // when both have reached what the last message said
+            if (view.Altitude("drone", later) != view.Mount("cam")!.Motion.At(later)[2]) apart++;
+        }
+        await sending;
+        Assert.Equal(0, apart);
+    }
+
     [Fact]
     public void Every_camera_has_its_own_zoom_limits()
     {
@@ -113,6 +140,28 @@ public class WorldTests
 
         string Label() => SimFeed.Engine.Streaming.Overlays.Classification(w.Repo.QuerySingle("d").RefreshComponent<EntityInfo>());
     }
+
+    [Fact]
+    public void A_camera_has_a_text()
+    {
+        var w = World();
+        Assert.Equal("Giza", w.AddMount(new() { Id = "cam", Coordinates = Place, Text = "Giza" }).Text);
+        Assert.Equal("Giza", w.UpdateMount("cam", new() { Name = "Drone" }).Text);
+        Assert.Equal("Gibraltar\n14:05", w.UpdateMount("cam", new() { Text = "Gibraltar\n14:05" }).Text);
+        Assert.Throws<WorldException>(() => w.UpdateMount("cam", new() { Quality = VideoQuality.Low, Text = new('a', 101) }));
+        Assert.Equal(("Gibraltar\n14:05", VideoQuality.High), (w.GetMount("cam").Text, w.GetMount("cam").Quality));
+        Assert.Null(w.UpdateMount("cam", new() { Text = "" }).Text);
+        Assert.Throws<WorldException>(() => w.AddMount(new() { Coordinates = Place, Text = new('a', 101) }));
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("0123456789", "0123456789")]
+    [InlineData("Strait of Gibraltar", "Strait of|Gibraltar")]
+    [InlineData("a 0123456789abc d", "a|0123456789|abc d")]
+    [InlineData("012345678😀😀", "012345678|😀😀")]
+    public void A_long_camera_text_is_broken_into_lines(string text, string lines) =>
+        Assert.Equal(lines, string.Join('|', SimFeed.Engine.Streaming.Overlays.Wrap(text, 10, s => s.Length)));
 
     [Theory]
     [InlineData("Fuel 40%", "Fuel 40%")]

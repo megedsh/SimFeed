@@ -48,10 +48,12 @@ sealed unsafe class OverlayPainter(GL gl, uint program)
     public int Height => _height;
     /// <summary>For lengths that look the same in every video: 1 in full HD.</summary>
     public float Scale { get; private set; }
+    /// <summary>The size of the map credits in the lower right corner.</summary>
+    public Vector2 Credits { get; private set; }
 
-    public void Begin(int width, int height)
+    public void Begin(int width, int height, Vector2 credits)
     {
-        (_width, _height, Scale) = (width, height, Math.Max(height / 1080f, 0.5f));
+        (_width, _height, Scale, Credits) = (width, height, Math.Max(height / 1080f, 0.5f), credits);
         var size = (int)MathF.Round(22 * Scale);
         if (!_letters.TryGetValue(size, out _now!)) _letters[size] = _now = MakeLetters(size);
         if (_now.LacksLetters && Stopwatch.GetElapsedTime(_now.StartedAt).TotalSeconds > SecondsBetweenSheets) StartSheet(_now);

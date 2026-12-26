@@ -47,8 +47,9 @@ public sealed class MapOptions
     /// <summary>How long tiles are used without asking again when their server does not say.</summary>
     public int CacheDays { get; set; } = 30;
     /// <summary>
-    /// Asks OpenStreetMap what the buildings near a camera are for, and how its bridges are built. An Overpass server,
-    /// with {south}, {west}, {north} and {east}. Empty turns it off, and the types are guessed from the map tiles.
+    /// Asks OpenStreetMap what the buildings near a camera are for, what roofs they have, and how its bridges are built.
+    /// An Overpass server, with {south}, {west}, {north} and {east}. Empty turns it off: the types are guessed from the map
+    /// tiles, and all roofs are flat.
     /// </summary>
     public string BuildingTypesUrl { get; set; } = "https://overpass-api.de/api/interpreter?data=[out:xml][timeout:25];(wr[building]({south},{west},{north},{east});wr[\"bridge:structure\"]({south},{west},{north},{east}););out tags bb qt;";
 
@@ -163,6 +164,11 @@ public sealed class RenderOptions
     public bool RoadMarkings { get; set; } = true;
     /// <summary>Windows on buildings, also a guess, from what a building is for and how large it is.</summary>
     public bool BuildingWindows { get; set; } = true;
+    /// <summary>
+    /// Roofs in the shape that OpenStreetMap gives them, such as gabled or hipped. Most have no height there, so that is a
+    /// guess. Off makes them flat. Buildings that are all roof, such as pyramids, keep their shape.
+    /// </summary>
+    public bool RoofShapes { get; set; } = true;
     /// <summary>Trees in woods, and a few in towns and on grass. The map knows where woods are, but not each tree.</summary>
     public bool Trees { get; set; } = true;
     /// <summary>1 is normal, 0.5 is half as many, up to 3.</summary>

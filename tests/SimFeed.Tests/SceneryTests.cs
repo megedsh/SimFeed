@@ -36,6 +36,17 @@ public class SceneryTests
     }
 
     [Fact]
+    public void Gardens_of_a_district_have_trees_and_its_sand_has_none()
+    {
+        static MapFeature Area(string kind, float right) => new(GeometryKind.Polygon, [[new(0, 0), new(right, 0), new(right, 1), new(0, 1)]], [new("class", kind)]);
+        var key = new TileKey(14, 9608, 6760);
+        var map = new Dictionary<string, List<MapFeature>> { ["landuse"] = [Area("neighbourhood", 1)], ["landcover"] = [Area("sand", 0.5f)] };
+        var mask = GroundPainter.TreeMask(map, key, MapArea.For(key, 14), 64);
+        Assert.Equal(0, mask[32 * 64 + 10]);
+        Assert.NotEqual(0, mask[32 * 64 + 50]);
+    }
+
+    [Fact]
     public void Runway_ends_get_the_name_for_their_heading() => Assert.Equal("26R", AirportMarkings.NameFor("08L/26R", 264));
 }
 
@@ -67,6 +78,41 @@ public class BridgeTests
         var points = Assert.Single(plan.Decks, d => !d.Solid).Points;
         Assert.Equal(130, points.MaxBy(p => p.At.X).Height, 1);
         Assert.All(points.Zip(points.Skip(1)), p => Assert.InRange(Math.Abs(p.Second.Height - p.First.Height), 0, 1.5));
+    }
+
+    [Fact]
+    public void A_bridge_that_goes_on_from_a_doubled_point_has_a_direction()
+    {
+        // The last two points of the second road are 30 cm apart, so both end up where the first one starts.
+        Vector2 middle = new(0.5f, 0.5f);
+        var map = new Dictionary<string, List<MapFeature>> { ["transportation"] = [Road("bridge", middle, new(0.6f, 0.5f)), Road("bridge", new(0.4f, 0.5f), middle, new(0.5002f, 0.5f))] };
+        var plan = new Bridges([(map, 0, 0)], 1500).Solve(_ => 100);
+        Assert.All(plan.Decks.SelectMany(d => d.Points), p => Assert.Equal(1, p.Side.Length(), 2));
+    }
+
+    [Fact]
+    public void A_tower_where_a_bridge_starts_with_a_doubled_point_has_a_place()
+    {
+        Vector2 middle = new(0.5f, 0.5f);
+        MapFeature tower = new(GeometryKind.Polygon, [[new(0.497f, 0.49f), new(0.503f, 0.49f), new(0.503f, 0.51f), new(0.497f, 0.51f)]], [new("render_height", 150L)]);
+        MapFeature path = new(GeometryKind.Line, [[new(0.4f, 0.5f), middle]], [new("class", "path"), new("brunnel", "bridge"), new("layer", 1L)]);
+        // The road starts 30 cm before its second point, so both end up at the end of the path.
+        var map = new Dictionary<string, List<MapFeature>> { ["transportation"] = [path, Road("bridge", new(0.4998f, 0.5f), middle, new(0.6f, 0.5f))], ["building"] = [tower] };
+        var plan = new Bridges([(map, 0, 0)], 1500).Solve(_ => 100);
+        Assert.Equal(750, Assert.Single(plan.Pylons).At.X, 0);
+    }
+
+    [Fact]
+    public async Task A_cut_building_that_cannot_be_joined_is_drawn_by_both_tiles()
+    {
+        // A U that reaches 0.1 into the first tile and 0.05 into the next one, which hold it up to 1/64 beyond their border.
+        Vector2[] left = [new(0.9f, 0.4f), new(1 + 1 / 64f, 0.4f), new(1 + 1 / 64f, 0.42f), new(0.92f, 0.42f), new(0.92f, 0.48f), new(1 + 1 / 64f, 0.48f), new(1 + 1 / 64f, 0.5f), new(0.9f, 0.5f)];
+        Vector2[] right = [new(-1 / 64f, 0.4f), new(0.05f, 0.4f), new(0.05f, 0.42f), new(0, 0.42f), new(0, 0.48f), new(0.05f, 0.48f), new(0.05f, 0.5f), new(-1 / 64f, 0.5f)];
+        static Dictionary<string, List<MapFeature>> Map(Vector2[] ring) => new() { ["building"] = [new(GeometryKind.Polygon, [ring], [])] };
+        var roof = new Roof(RoofShape.Hipped);
+        // The first tile has its middle, and draws only its own piece.
+        Assert.Empty(await BuildingRoofs.FindAsync(Map(left), [new(new(new(0.9f, 0.4f), new(1.05f, 0.5f)), BuildingUse.Unknown, false, Roof: roof)], (x, y) => Task.FromResult((x, y) == (1, 0) ? Map(right) : null)));
+        Assert.Empty(await BuildingRoofs.FindAsync(Map(right), [new(new(new(-0.1f, 0.4f), new(0.05f, 0.5f)), BuildingUse.Unknown, false, Roof: roof)], (x, y) => Task.FromResult((x, y) == (-1, 0) ? Map(left) : null)));
     }
 
     [Fact]
@@ -316,5 +362,221 @@ public class BuildingUseTests
         var map = new Dictionary<string, List<MapFeature>> { ["building"] = [Building(ring, 18)] };
         var found = BuildingUses.Find(map, Key, OsmBuildings.Parse(System.Text.Encoding.UTF8.GetBytes(answer), Key));
         Assert.Equal((BuildingUse.Apartments, true), (found[ring].Use, found[ring].HasShops));
+    }
+}
+
+public class RoofTests
+{
+    static readonly TileKey Key = new(16, 51675, 32534);
+    static readonly Vector2[] Ring = [new(0.4f, 0.4f), new(0.6f, 0.4f), new(0.6f, 0.6f), new(0.4f, 0.6f)];
+
+    static MeshData Draw(float height, Roof? roof, params Vector2[][] rings)
+    {
+        var (lat, lon) = Key.ToGeo(0.5, 0.5);
+        var tile = new SceneTile { Key = Key, Heights = new float[SceneTile.Posts * SceneTile.Posts], RetryAfter = null, Frame = LocalFrames.At(lat, lon, 0) };
+        var mesh = new MeshData();
+        TileBuilder.AddBuilding(mesh, tile, [.. rings], height, 0, "", new(WindowStyle.None), tags: roof);
+        return mesh;
+    }
+
+    static IReadOnlyDictionary<string, string> Tags(params string[] pairs) => pairs.Chunk(2).ToDictionary(p => p[0], p => p[1]);
+
+    [Fact]
+    public void A_roof_as_high_as_the_building_makes_a_pyramid()
+    {
+        var mesh = Draw(139, new(RoofShape.Pyramidal, 138.8f, Color: "#F69B3C"), Ring);
+        var top = mesh.Vertices.Where(v => v.Position.Z > 1).ToList();
+        Assert.Equal(4, top.Count);   // the tip, once for each side
+        Assert.All(top, v => Assert.InRange(v.Position.Length(), 138.5f, 139.5f));   // above the middle
+        var sides = mesh.Vertices.Where(v => v.Normal.Z > 0.1f).ToList();
+        Assert.Equal(12, sides.Count);
+        Assert.All(sides.Where(v => v.Position.Z < 1), v => Assert.True(Vector2.Dot(new(v.Normal.X, v.Normal.Y), new(v.Position.X, v.Position.Y)) > 0));   // they face outwards
+    }
+
+    [Fact]
+    public void A_lower_roof_stands_on_walls()
+    {
+        var mesh = Draw(30, new(RoofShape.Pyramidal, 10), Ring);
+        Assert.InRange(mesh.Vertices.Where(v => v.Normal.Z < 0.1f).Max(v => v.Position.Z), 19.5f, 20.5f);
+        Assert.InRange(mesh.Vertices.Max(v => v.Position.Z), 29.5f, 30.5f);
+    }
+
+    [Fact]
+    public void Buildings_without_such_a_roof_or_with_a_courtyard_stay_flat()
+    {
+        Vector2[] courtyard = [new(0.45f, 0.45f), new(0.45f, 0.55f), new(0.55f, 0.55f), new(0.55f, 0.45f)];
+        foreach (var mesh in new[] { Draw(30, null, Ring), Draw(30, new(RoofShape.Pyramidal, 10), Ring, courtyard) })
+            Assert.All(mesh.Vertices.Where(v => v.Normal.Z > 0.1f), v => Assert.InRange(v.Position.Z, 29.5f, 30.5f));
+    }
+
+    [Fact]
+    public void Tags_say_what_shape_a_roof_has_and_how_high_it_is()
+    {
+        Assert.Equal(new Roof(RoofShape.Pyramidal, 138, Color: "#F69B3C"), Roof.Of(Tags("roof:shape", "pyramidal", "roof:height", "138", "roof:colour", "#F69B3C")));
+        Assert.Equal(new Roof(RoofShape.Gabled, 2.5f, Across: true), Roof.Of(Tags("roof:shape", "gabled", "roof:height", "2.5 m", "roof:orientation", "across")));
+        Assert.Equal(new Roof(RoofShape.Skillion, Angle: 20, Facing: 45), Roof.Of(Tags("roof:shape", "skillion", "roof:angle", "20", "roof:direction", "NE", "roof:height", "10'")));
+        Assert.Null(Roof.Of(Tags("roof:shape", "flat", "roof:height", "4")));
+        Assert.Null(Roof.Of(Tags("roof:height", "4")));
+    }
+
+    static readonly Vector2[] Long = [new(0.4f, 0.48f), new(0.6f, 0.48f), new(0.6f, 0.52f), new(0.4f, 0.52f)];
+
+    [Theory]
+    [InlineData(RoofShape.Gabled)]
+    [InlineData(RoofShape.Hipped)]
+    [InlineData(RoofShape.HalfHipped)]
+    [InlineData(RoofShape.Gambrel)]
+    [InlineData(RoofShape.Mansard)]
+    [InlineData(RoofShape.Saltbox)]
+    [InlineData(RoofShape.Skillion)]
+    [InlineData(RoofShape.Round)]
+    [InlineData(RoofShape.Pyramidal)]
+    [InlineData(RoofShape.Cone)]
+    [InlineData(RoofShape.Dome)]
+    public void Every_shape_covers_the_whole_building_from_its_eaves_to_its_top(RoofShape shape)
+    {
+        var mesh = Draw(20, new(shape, 6, Facing: shape == RoofShape.Skillion ? 180 : null), Long);
+        double covered = 0;
+        float low = float.MaxValue, high = 0;
+        for (var i = 0; i < mesh.Indices.Count; i += 3)
+        {
+            var (a, b, c) = (mesh.Vertices[(int)mesh.Indices[i]], mesh.Vertices[(int)mesh.Indices[i + 1]], mesh.Vertices[(int)mesh.Indices[i + 2]]);
+            var side = Vector3.Cross(c.Position - a.Position, b.Position - a.Position);
+            Assert.True(Vector3.Dot(side, a.Normal) > -0.01f * side.Length(), "a face is seen from the wrong side");
+            if (a.Normal.Z < 0.05f) continue;
+            covered += side.Z / 2;
+            foreach (var v in new[] { a, b, c }) (low, high) = (Math.Min(low, v.Position.Z), Math.Max(high, v.Position.Z));
+        }
+        Assert.Equal(0.2 * 0.04 * Key.GroundSize * Key.GroundSize, covered, 0.01 * covered);
+        Assert.InRange(low, 13.8f, 14.2f);
+        Assert.InRange(high, 19.8f, 20.2f);
+    }
+
+    [Fact]
+    public void A_ridge_goes_along_the_longer_side_unless_the_tags_say_otherwise()
+    {
+        static Vector3 Ridge(Roof roof)
+        {
+            var top = Draw(20, roof, Long).Vertices.Select(v => v.Position).Where(p => p.Z > 19.8f).ToList();
+            var way = top.MaxBy(p => Vector3.Distance(p, top[0])) - top[0];
+            return Vector3.Abs(way);
+        }
+        var along = Ridge(new(RoofShape.Gabled, 6));
+        Assert.True(along.X > 10 * along.Y);
+        foreach (var roof in new Roof[] { new(RoofShape.Gabled, 6, Across: true), new(RoofShape.Gabled, 6, Facing: 90) })
+        {
+            var across = Ridge(roof);
+            Assert.True(across.Y > 10 * across.X);
+        }
+        // The roof of a shed goes down to where it faces: the south.
+        Assert.All(Draw(20, new(RoofShape.Skillion, 6, Facing: 180), Long).Vertices.Where(v => v.Position.Z > 19.8f), v => Assert.True(v.Position.Y > 0));
+    }
+
+    [Fact]
+    public void A_roof_without_a_height_gets_a_likely_one_and_a_low_one_is_flat_from_far_away()
+    {
+        Roof roof = new(RoofShape.Gabled);
+        Assert.InRange(RoofBuilder.For(roof, [Long], Key.GroundSize, 20, 0)!.Height, 4, 8);
+        Assert.InRange(RoofBuilder.For(roof, [Long], Key.GroundSize, 3, 0)!.Height, 1, 1.5f);
+        Assert.Null(RoofBuilder.For(roof, [Long], Key.GroundSize, 20, 9));
+        Vector2[] corner = [new(0.4f, 0.4f), new(0.6f, 0.4f), new(0.6f, 0.44f), new(0.44f, 0.44f), new(0.44f, 0.6f), new(0.4f, 0.6f)];
+        Assert.Null(RoofBuilder.For(roof, [corner], Key.GroundSize, 20, 0));
+    }
+
+    [Fact]
+    public async Task A_building_that_two_map_tiles_cut_in_pieces_is_drawn_once_and_whole()
+    {
+        // A turned square across the eastern border. Tiles end 64 of 4096 steps beyond their border.
+        const float end = 64 / 4096f;
+        Vector2[] whole = [new(1, 0.4f), new(1.08f, 0.5f), new(1, 0.6f), new(0.92f, 0.5f)];
+        Vector2 cutTop = new(1 + end, 0.4f + end / 0.8f), cutBottom = new(1 + end, 0.6f - end / 0.8f);
+        Vector2[] left = [whole[0], cutTop, cutBottom, whole[2], whole[3]];
+        Vector2[] right = [new(0, 0.4f), new(0.08f, 0.5f), new(0, 0.6f), new(-end, 0.6f - end / 0.8f), new(-end, 0.4f + end / 0.8f)];
+        Dictionary<string, List<MapFeature>> west = Map(left), east = Map(right);
+        var roof = new Roof(RoofShape.Pyramidal, 138);
+        // Its middle is a little west of the border.
+        var box = new Box(new(0.9195f, 0.4f), new(1.08f, 0.6f));
+
+        var found = (await BuildingRoofs.FindAsync(west, [new(box, BuildingUse.Unknown, false, Roof: roof)], (x, y) => Task.FromResult((x, y) == (1, 0) ? east : null)))[left];
+        Assert.Equal(roof, found.Roof);
+        Assert.Equal(new Box(new(0.92f, 0.4f), new(1.08f, 0.6f)), Box.Of(found.Outline));
+        Assert.Equal(4, found.Outline.Count(p => whole.Any(w => Vector2.Distance(w, p) < 1e-4f)));
+
+        var next = new Box(box.Low - Vector2.UnitX, box.High - Vector2.UnitX);
+        Assert.Empty((await BuildingRoofs.FindAsync(east, [new(next, BuildingUse.Unknown, false, Roof: roof)], (_, _) => Task.FromResult<Dictionary<string, List<MapFeature>>?>(west)))[right].Outline);
+    }
+
+    [Fact]
+    public async Task Only_the_building_with_the_tags_gets_the_roof_and_not_the_parts_of_one()
+    {
+        Vector2[] other = [new(0.7f, 0.7f), new(0.8f, 0.7f), new(0.8f, 0.8f), new(0.7f, 0.8f)];
+        OsmBuilding tagged = new(Box.Of(Ring), BuildingUse.Unknown, false, Roof: new(RoofShape.Pyramidal, 20));
+        var map = Map(Ring, other);
+        Assert.Same(Ring, Assert.Single(await BuildingRoofs.FindAsync(map, [tagged], None)).Key);
+        map["building"].Add(new(GeometryKind.Polygon, [[.. Ring]], [new("hide_3d", true)]));
+        Assert.Empty(await BuildingRoofs.FindAsync(map, [tagged], None));
+
+        static Task<Dictionary<string, List<MapFeature>>?> None(int x, int y) => Task.FromResult<Dictionary<string, List<MapFeature>>?>(null);
+    }
+
+    static Dictionary<string, List<MapFeature>> Map(params Vector2[][] rings) => new() { ["building"] = [.. rings.Select(r => new MapFeature(GeometryKind.Polygon, [r], []))] };
+}
+
+public class HiddenOutlineTests
+{
+    static readonly Vector2[] Ring = [new(0.4f, 0.4f), new(0.6f, 0.4f), new(0.6f, 0.6f), new(0.4f, 0.6f)];
+
+    // What stands in the place of an outline of 150 m: from, to, and how much of its width.
+    [Theory]
+    [InlineData(150, 156, 0.6f, 150.0)]     // a crown without its tower, which floated
+    [InlineData(151, 156, 1f, 151.0)]       // rounded heights leave no gap
+    [InlineData(0, 150, 1f, null)]          // the parts show the building
+    [InlineData(0, 150, 0.3f, null)]        // a smaller tower than the outline
+    [InlineData(3, 150, 1f, null)]          // open below on purpose
+    [InlineData(149, 150, 1f, null)]        // a roof on pillars
+    [InlineData(150, 156, 0.05f, 150.0)]    // only something small on the roof
+    [InlineData(9, 5, 1f, 150.0)]           // a mistake in the map
+    public void A_hidden_outline_is_drawn_when_nothing_stands_in_its_place(double from, double to, float width, double? top)
+    {
+        MapFeature outline = new(GeometryKind.Polygon, [Ring], [new("hide_3d", true), new("render_height", 150.0), new("colour", "#b9b8b9")]);
+        Vector2 low = Box.Of(Ring).Low, size = Box.Of(Ring).High - low;
+        Vector2[] part = [.. ((Vector2[])[Vector2.Zero, new(width, 0), new(width, 1), new(0, 1)]).Select(p => low + p * size)];
+        MapFeature above = new(GeometryKind.Polygon, [part], [new("render_min_height", from), new("render_height", to)]);
+
+        var drawn = HiddenOutlines.Needed([outline, above]);
+
+        Assert.Equal(top is not null, drawn.Count == 1);
+        if (top is null) return;
+        Assert.Equal(top, drawn[0].Number("render_height"));
+        Assert.False(drawn[0].Flag("hide_3d"));
+        Assert.Equal("#b9b8b9", drawn[0].Text("colour"));
+        Assert.Equal(Ring, Assert.Single(drawn[0].Parts));
+        Assert.Single(HiddenOutlines.Needed([outline]));
+    }
+
+    [Fact]
+    public void A_small_piece_of_an_outline_is_not_drawn_because_its_parts_are_in_the_next_tile()
+    {
+        MapFeature Piece(float to) => new(GeometryKind.Polygon, [[new(-1 / 64f, 0.4f), new(to, 0.4f), new(to, 0.42f), new(-1 / 64f, 0.42f)]], [new("hide_3d", true), new("render_height", 50.0)]);
+        Assert.Empty(HiddenOutlines.Needed([Piece(-0.01f)]));
+        Assert.Single(HiddenOutlines.Needed([Piece(0.02f)]));
+    }
+
+    [Fact]
+    public void The_lowest_of_the_parts_on_top_decides_how_high_an_outline_goes()
+    {
+        MapFeature outline = new(GeometryKind.Polygon, [Ring], [new("hide_3d", true), new("render_height", 150.0)]);
+        MapFeature Part(float left, float right, double from) => new(GeometryKind.Polygon, [[new(left, 0.4f), new(right, 0.4f), new(right, 0.6f), new(left, 0.6f)]],
+            [new("render_min_height", from), new("render_height", 156.0)]);
+        Assert.Equal(150, Assert.Single(HiddenOutlines.Needed([outline, Part(0.4f, 0.48f, 150), Part(0.48f, 0.6f, 153)])).Number("render_height"));
+    }
+
+    [Fact]
+    public void Only_the_towers_without_parts_are_drawn_from_an_outline_of_several()
+    {
+        Vector2[] other = [new(0.7f, 0.7f), new(0.8f, 0.7f), new(0.8f, 0.8f), new(0.7f, 0.8f)];
+        MapFeature outlines = new(GeometryKind.Polygon, [Ring, other], [new("hide_3d", true), new("render_height", 150.0)]);
+        MapFeature part = new(GeometryKind.Polygon, [other], [new("render_height", 150.0)]);
+        Assert.Equal(Ring, Assert.Single(Assert.Single(HiddenOutlines.Needed([outlines, part])).Parts));
     }
 }

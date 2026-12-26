@@ -26,8 +26,9 @@ public partial class MainWindow
             (_sample, _worldId, _sampleStop) = (sample, world.Id, new());
             sample.Running = true;
             await sample.BuildAsync(_client, world.Id);
+            if (sample.Flight is { } flight) Take(flight);
             await ShowWorldAsync(world.Id);
-            _ = RunAsync(sample, _sampleStop.Token);
+            _ = RunAsync(sample.Name, sample.RunAsync(_live!, _sampleStop.Token));
         }
         catch
         {
@@ -37,11 +38,11 @@ public partial class MainWindow
         finally { SampleList.IsEnabled = true; }
     }
 
-    async Task RunAsync(Sample sample, CancellationToken stop)
+    async Task RunAsync(string name, Task running)
     {
-        try { await sample.RunAsync(_live!, stop); }
+        try { await running; }
         catch (OperationCanceledException) { }
-        catch (Exception e) { Say($"{sample.Name} stopped: {e.Message}"); }
+        catch (Exception e) { Say($"{name} stopped: {e.Message}"); }
     }
 
     /// <summary>Closes the world that is open. The world of a sample is removed too.</summary>
@@ -50,6 +51,7 @@ public partial class MainWindow
         var (sample, client, world) = (_sample, _client, _worldId);
         (_sample, _client, _worldId) = (null, null, "");
         _sampleStop.Cancel();
+        EndFlights();
         _live?.Dispose();
         _live = null;
         foreach (var item in _items.ToList()) Forget(item.Id);

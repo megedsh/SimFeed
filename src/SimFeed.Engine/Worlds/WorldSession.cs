@@ -28,7 +28,7 @@ public sealed partial class WorldSession : IDisposable
     static readonly TimeSpan PtzTimeout = TimeSpan.FromSeconds(1);
 
     readonly EngineOptions _options;
-    readonly object _createLock = new();
+    readonly object _createLock = new(), _stepLock = new();
 
     public string Id { get; }
     public string Name { get; }
@@ -137,7 +137,7 @@ public sealed partial class WorldSession : IDisposable
         if (!(left >= -180 && right <= 180 && left <= right)) throw new WorldException(400, "MinPan must not be above MaxPan, and both must be between -180 and 180.");
         if (!(low >= limits.MinTilt && high <= limits.MaxTilt && low <= high))
             throw new WorldException(400, FormattableString.Invariant($"MinTilt must not be above MaxTilt, and both must be between {limits.MinTilt} and {limits.MaxTilt}."));
-        var info = new MountInfo(r.Name ?? "Camera", video.Width, video.Height, video.FrameRate, video.BitrateKbps, min, max, left, right, low, high);
+        var info = new MountInfo(r.Name ?? "Camera", video.Width, video.Height, video.FrameRate, video.BitrateKbps, min, max, left, right, low, high, CheckText(r.Text));
         var pose = ToPose(r.Coordinates, r.Orientation);
         CheckNumbers(camera.Azimuth ?? 0, camera.Elevation ?? 0);
         var pointing = Limit(info, new(camera.Pan, camera.Tilt, camera.FieldOfView, Check(camera.Sensor)));
@@ -150,10 +150,11 @@ public sealed partial class WorldSession : IDisposable
     {
         var e = Find(id, MountTag);
         var info = Read<MountInfo>(e);
+        var text = CheckText(r.Text);   // refused before anything else changes
         if (ChooseVideo(r.Video, r.Quality) is { } v)
             info = info with { Width = v.Width, Height = v.Height, FrameRate = v.FrameRate, BitrateKbps = v.BitrateKbps };
         if (r.Coordinates is not null || r.Orientation is not null) InOneStep(() => { MoveMount(e, r.Coordinates, r.Orientation); return true; });
-        e.SetWhenNotEqual(info with { Name = r.Name ?? info.Name });
+        e.SetWhenNotEqual(info with { Name = r.Name ?? info.Name, Text = r.Text is null ? info.Text : text });
         return ToMount(e);
     }
 
@@ -310,13 +311,24 @@ public sealed partial class WorldSession : IDisposable
     {
         T result = default!;
         ExceptionDispatchInfo? error = null;
-        Repo.BatchUpdate(_ =>
-        {
-            try { result = work(); }
-            catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }
-        });
+        // The repository tells its collectors about a batch one component at a time, after the batch.
+        lock (_stepLock)
+            Repo.BatchUpdate(_ =>
+            {
+                try { result = work(); }
+                catch (Exception e) { error = ExceptionDispatchInfo.Capture(e); }
+            });
         error?.Throw();
         return result;
+    }
+
+    /// <summary>
+    /// Empties a collector and reads what changed while no step is half reported. Otherwise a drone could be in one video
+    /// frame and the camera that flies with it, from the same message, only in the next.
+    /// </summary>
+    internal void BetweenSteps(Action read)
+    {
+        lock (_stepLock) read();
     }
 
     IEntity Add(string? id, string tag, int limit, params object[] components)
@@ -569,6 +581,8 @@ public sealed partial class WorldSession : IDisposable
         return v;
     }
 
+    static string? CheckText(string? text) => text?.Length > 100 ? throw new WorldException(400, "Text can have up to 100 characters.") : NullIfEmpty(text);
+
     static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 
     /// <summary>Birds look like birds without a colour. Everything else stands out.</summary>
@@ -602,7 +616,7 @@ public sealed partial class WorldSession : IDisposable
         {
             Id = e.Id, Name = info.Name, Coordinates = state.Coordinates, Orientation = state.Orientation, Camera = state.Camera, TrackedEntityId = state.TrackedEntityId, MinFieldOfView = info.MinFieldOfView, MaxFieldOfView = info.MaxFieldOfView,
             MinPan = info.MinPan, MaxPan = info.MaxPan, MinTilt = info.MinTilt, MaxTilt = info.MaxTilt,
-            Video = new() { Width = info.Width, Height = info.Height, FrameRate = info.FrameRate, BitrateKbps = info.BitrateKbps }, Quality = QualityOf(info),
+            Video = new() { Width = info.Width, Height = info.Height, FrameRate = info.FrameRate, BitrateKbps = info.BitrateKbps }, Quality = QualityOf(info), Text = info.Text,
             Overlays = [.. Read<CameraOverlays>(e).Shown.Select(o => new CameraOverlayState { Overlay = o.Overlay, Look = ToLook(o.Style) })],
         };
     }

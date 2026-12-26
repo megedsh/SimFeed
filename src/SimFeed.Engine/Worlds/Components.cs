@@ -11,7 +11,7 @@ public sealed record EntityInfo(string Name, EntityModel Model, double Length, d
     string? Classification = null, string? Text = null);
 
 public sealed record MountInfo(string Name, int Width, int Height, int FrameRate, int BitrateKbps, double MinFieldOfView, double MaxFieldOfView,
-    double MinPan, double MaxPan, double MinTilt, double MaxTilt);
+    double MinPan, double MaxPan, double MinTilt, double MaxTilt, string? Text = null);
 
 /// <summary>Degrees, and metres above the ellipsoid.</summary>
 public sealed record Pose(double Latitude, double Longitude, double Altitude, double Heading, double Pitch, double Roll);

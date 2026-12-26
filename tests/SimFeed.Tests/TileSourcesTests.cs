@@ -92,6 +92,38 @@ public sealed class TileSourcesTests : IDisposable
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.NotModified], server.Answers);
     }
 
+    /// <summary>Answers slowly, and remembers what it was asked for.</summary>
+    sealed class BuildingServer : HttpMessageHandler, IHttpClientFactory
+    {
+        public readonly System.Threading.Channels.Channel<string> Asked = System.Threading.Channels.Channel.CreateUnbounded<string>();
+        public readonly TaskCompletionSource First = new();
+        public HttpClient CreateClient(string name) => new(this, false);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Asked.Writer.TryWrite(request.RequestUri!.Query);
+            await First.Task;
+            return new(HttpStatusCode.OK) { Content = new StringContent("<osm/>") };
+        }
+    }
+
+    [Fact]
+    public async Task Buildings_near_a_camera_are_asked_for_before_giants_far_away()
+    {
+        var server = new BuildingServer();
+        var options = new EngineOptions { DataDirectory = Path.Combine(_folder, "osm") };
+        options.Map.BuildingTypesUrl = "http://osm.test/?{west}";
+        var osm = new OsmBuildings(options, new(options, server, new(new(), NullLogger<Throughput>.Instance), NullLogger<TileDownloader>.Instance), NullLogger.Instance);
+        await osm.FindAsync(new(1, 1, 0), false, true, default);
+        Assert.Equal("?0.000000", await server.Asked.Reader.ReadAsync());
+        // The near one is asked for first, as the tile loader does, and the far one after it.
+        await osm.FindAsync(new(2, 1, 1), true, false, default);
+        await osm.FindAsync(new(2, 3, 1), false, true, default);
+        server.First.SetResult();
+        Assert.Equal("?-90.000000", await server.Asked.Reader.ReadAsync());
+        Assert.Equal("?90.000000", await server.Asked.Reader.ReadAsync());
+    }
+
     [Fact]
     public void Colours_come_from_the_right_part_of_the_picture_and_not_from_shadow()
     {
