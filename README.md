@@ -2,12 +2,14 @@
 
 **Live camera video of the real world, for your simulator or training system.**
 
-SimFeed is a **server, written in C# on .NET**. Your software, in any language, moves things through its HTTP and WebSocket
-API, and the server streams what the cameras see, anywhere on Earth. The C# and TypeScript clients are only samples.
+SimFeed is a **server, written in C# Targeting linux and Windows**. Your software, in any language, controls camera view and entities through its HTTP and WebSocket
+API, and the server streams what the cameras see, anywhere on Earth. The C# and TypeScript clients available. Open-Api for creating your own clients. The server can run without a graphics card, with scaled-down graphics.
 
 **[API documentation](https://megedsh.github.io/SimFeed/)** · [Guide](docs/guide.md)
 
-## Static cams
+## **Example output**
+
+### Static cams
 
 | Singapore Static camera | Munich Airport static camera |
 | --- | --- |
@@ -15,7 +17,7 @@ API, and the server streams what the cameras see, anywhere on Earth. The C# and 
 | **Boats, drones, birds and people** | **Weather and sun** |
 | ![A boat, drones and birds on Lake Zurich](docs/images/sea-and-air.gif) | ![Lower Manhattan, from clear sky to clouds](docs/images/weather.gif) |
 
-## Moving cams
+### Moving cams
 
 **Drone race, with a flight HUD**
 
@@ -27,7 +29,16 @@ API, and the server streams what the cameras see, anywhere on Earth. The C# and 
 
 ## How it fits
 
-![The camera operator controls your simulator, which sends PTZ, entities and world to the SimFeed server, written in C# on .NET, and the server sends video back to the operator](docs/images/how-it-fits.svg)
+![The camera operator controls your simulator, for example over ONVIF, SAPIENT or a proprietary protocol. Your simulator sends PTZ, entities and world to the SimFeed server over HTTP and WebSocket, and gets back camera state, entity positions and events. The operator gets the video over RTSP or WebRTC](docs/images/how-it-fits.svg)
+
+## Use cases
+
+- **Train camera operators:** pan, tilt, zoom and thermal cameras in an exercise of their own, without real cameras or aircraft.
+- **Add video to your simulator:** it already knows where everything is, and SimFeed gives it the camera picture.
+- **Test control room and video software:** RTSP and WebRTC streams with content that you control, before the real cameras are installed.
+- **Plan camera sites:** get an idea of what a camera would see from a mast or a roof, before you put it there.
+- **Train drone pilots:** a camera that flies with your flight model, with a flight HUD, over real terrain.
+- **Give demos:** show your system in the customer's own city, without flying or filming there.
 
 ## Features
 
