@@ -13,6 +13,10 @@ public abstract partial class GlContext : IDisposable
     public abstract GL Gl { get; }
     public abstract void Dispose();
 
+    /// <summary>Whether the processor does the drawing, because there is no graphics card. These are the names of Mesa's and Windows' own renderers.</summary>
+    public bool IsSoftware => (Gl.GetStringS(StringName.Renderer) ?? "") is var name &&
+        new[] { "llvmpipe", "softpipe", "swrast", "SwiftShader", "GDI Generic", "Basic Render" }.Any(s => name.Contains(s, StringComparison.OrdinalIgnoreCase));
+
     public static GlContext Create() => OperatingSystem.IsLinux() ? new EglContext() : new WindowContext();
 
     sealed class WindowContext : GlContext
@@ -38,7 +42,8 @@ public abstract partial class GlContext : IDisposable
     sealed partial class EglContext : GlContext
     {
         const string Lib = "libEGL.so.1";
-        const int None = 0x3038, SurfaceType = 0x3033, PbufferBit = 1, RenderableType = 0x3040, OpenGlBit = 8, OpenGlApi = 0x30A2;
+        const int None = 0x3038, SurfaceType = 0x3033, PbufferBit = 1, RenderableType = 0x3040, OpenGlBit = 8, 
+            OpenGlApi = 0x30A2;
         const int MajorVersion = 0x3098, MinorVersion = 0x30FB, ProfileMask = 0x30FD, CoreProfile = 1;
         const int PlatformDevice = 0x313F, PlatformSurfaceless = 0x31DD;
 

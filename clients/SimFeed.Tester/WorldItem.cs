@@ -61,6 +61,8 @@ public sealed class WorldItem : INotifyPropertyChanged
     public double Height { get => _height; set { _height = value; Raise(); } }
     /// <summary>Kilometres per hour, along the heading.</summary>
     public double Speed { get => _speed; set { _speed = value; Raise(); } }
+    /// <summary>When this program last moved it.</summary>
+    public long SentAt { get; set; }
     public CameraState? Camera { get => _camera; set { _camera = value; Raise(); Raise(nameof(Direction)); Raise(nameof(Sector)); } }
     /// <summary>The entity that this camera tracks.</summary>
     public string? TrackedId

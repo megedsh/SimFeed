@@ -41,8 +41,10 @@ public partial class MainWindow
                 if (_live != live || _watched != mount) return;
                 _aiming.Start();
             }
+            // A camera that holds an azimuth and elevation is let go by hand, and not by the wheel.
+            bool? hold = _turned ? false : null;
             _turned = false;
-            if (_aim is { } a) _ = live.PointCameraAsync(mount.Id, a.Pan, a.Tilt, a.FieldOfView);
+            if (_aim is { } a) _ = live.SendAsync(new TelemetryMessage { Cameras = [new() { MountId = mount.Id, Pan = a.Pan, Tilt = a.Tilt, FieldOfView = a.FieldOfView, Hold = hold }] });
         };
         WebRtcView.WebMessageReceived += Web_Message;
     }

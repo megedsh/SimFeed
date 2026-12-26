@@ -21,6 +21,12 @@ export interface CameraState {
   pan: number;
   /** Up is positive, -90 to 90. */
   tilt: number;
+  /** Where the camera looks, clockwise from true north, 0 to 360. Answers and feedback always have it. A new mount with an azimuth or elevation points there, whatever its pan and tilt say. */
+  azimuth?: number;
+  /** Where the camera looks, up from the horizon, -90 to 90. See Azimuth. */
+  elevation?: number;
+  /** True while the camera holds its azimuth and elevation when the mount turns, like a stabilized camera. Left out otherwise. */
+  hold?: boolean;
   /** Horizontal field of view. Smaller is more zoom. */
   fieldOfView: number;
   /** A normal or a thermal camera. */
@@ -34,6 +40,12 @@ export interface CameraTelemetry {
   /** Pan and tilt are ignored while the camera tracks an entity, so feedback can safely be sent back as telemetry. */
   pan?: number;
   tilt?: number;
+  /** Clockwise from true north. With elevation, instead of pan and tilt, and ignored when the message has either of those, or while the camera tracks an entity. */
+  azimuth?: number;
+  /** Up from the horizon, -90 to 90. See Azimuth. */
+  elevation?: number;
+  /** True: the camera keeps its azimuth and elevation when the mount turns. False: it turns with the mount again. While it holds, pan and tilt are ignored unless Hold is false in the same message. True is ignored in a message with both kinds of directions, which is feedback that was sent back. */
+  hold?: boolean;
   fieldOfView?: number;
 }
 
@@ -129,6 +141,15 @@ export interface Entity {
   stickToGround: boolean;
   /** Added and removed one at a time, each with its own request. */
   overlays: EntityOverlayState[];
+}
+
+/** Server to client: an entity whose position or heading changed, however it was moved (telemetry, the REST API or the server itself). The newest one of each entity is kept, so a slow client gets only the current place. */
+export interface EntityFeedbackMessage {
+  type: 'entity-feedback';
+  time: string;
+  id: string;
+  coordinates: GeoPosition;
+  orientation: Orientation;
 }
 
 /** What an entity looks like. Drone is a multirotor, Ship is large and Boat is small. */
@@ -253,7 +274,7 @@ export interface OverlayLook {
   thickness?: number;
 }
 
-/** Client to server: move the camera at a steady speed. It stops by itself after one second, so repeat the message while a button is held. A lost connection then never leaves a camera turning. To pan or tilt ends the tracking of an entity, and to zoom does not. */
+/** Client to server: move the camera at a steady speed. It stops by itself after one second, so repeat the message while a button is held. A lost connection then never leaves a camera turning. To pan or tilt ends the tracking of an entity and the holding of an azimuth and elevation, and to zoom does not. */
 export interface PtzMessage {
   type: 'ptz';
   mountId: string;
@@ -342,6 +363,12 @@ export interface TrackRequest {
 export interface UpdateCameraRequest {
   pan?: number;
   tilt?: number;
+  /** Clockwise from true north. Instead of pan and tilt: the camera turns there, with the orientation that the mount has now. With only one of azimuth and elevation, the other stays. */
+  azimuth?: number;
+  /** Up from the horizon, -90 to 90. See Azimuth. */
+  elevation?: number;
+  /** True: the camera keeps its azimuth and elevation when the mount turns. False: it turns with the mount again. A new pan or tilt also ends it, unless Hold is true in the same request. */
+  hold?: boolean;
   fieldOfView?: number;
   sensor?: CameraSensor;
   weather?: UpdateWeatherRequest;

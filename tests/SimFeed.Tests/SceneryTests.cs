@@ -1,5 +1,7 @@
 using SkiaSharp;
 using System.Numerics;
+using Microsoft.Extensions.Logging.Abstractions;
+using SimFeed.Engine;
 using SimFeed.Engine.Geo;
 using SimFeed.Engine.Map;
 using SimFeed.Engine.Scene;
@@ -58,6 +60,16 @@ public class BridgeTests
     }
 
     [Fact]
+    public void A_bridge_is_as_high_at_the_border_as_in_the_next_tile()
+    {
+        var map = new Dictionary<string, List<MapFeature>> { ["transportation"] = [Road("bridge", new(0.2f, 0.5f), new(1, 0.5f)), Road(null, new(0.1f, 0.5f), new(0.2f, 0.5f))] };
+        var plan = new Bridges([(map, 0, 0)], 1500).Solve(_ => 100, null, [(new(1, 0.5f), 130)]);
+        var points = Assert.Single(plan.Decks, d => !d.Solid).Points;
+        Assert.Equal(130, points.MaxBy(p => p.At.X).Height, 1);
+        Assert.All(points.Zip(points.Skip(1)), p => Assert.InRange(Math.Abs(p.Second.Height - p.First.Height), 0, 1.5));
+    }
+
+    [Fact]
     public void Something_that_drives_along_a_bridge_is_on_it_and_something_below_it_is_not()
     {
         var key = new TileKey(16, 51675, 32534);
@@ -66,6 +78,51 @@ public class BridgeTests
         tile.Decks.Add(new(new(0.4f, 0.5f), new(0.6f, 0.5f), 10, 20, 0.01f));
         Assert.Equal(15, tile.DeckAt(0.5, 0.5, 90, 0)!.Value, 1);
         Assert.Null(tile.DeckAt(0.5, 0.5, 0, 0));
+    }
+}
+
+public class SimplePictureTests
+{
+    static SceneTile Tile(Func<int, int, float> height)
+    {
+        var key = new TileKey(14, 8717, 5685);
+        var (lat, lon) = key.ToGeo(0.5, 0.5);
+        const int posts = SceneTile.Posts;
+        return new() { Key = key, Heights = [.. Enumerable.Range(0, posts * posts).Select(i => height(i % posts, i / posts))], RetryAfter = null, Frame = LocalFrames.At(lat, lon, 0) };
+    }
+
+    [Fact]
+    public void Flat_ground_gets_few_triangles_and_hills_keep_their_shape()
+    {
+        var flat = Tile((x, y) => 100 + x * 0.5f);
+        flat.SimplifyGround();
+        Assert.Equal(16, flat.GroundStep);
+        Assert.Equal(100 + 64 * 0.3 * 0.5, flat.HeightAt(0.3, 0.8), 2);
+
+        var hills = Tile((x, y) => 200 * MathF.Sin(x * 0.2f) * MathF.Sin(y * 0.2f));
+        var exact = hills.HeightAt(0.31, 0.47);
+        hills.SimplifyGround();
+        Assert.Equal(2, hills.GroundStep);
+        Assert.Equal(exact, hills.HeightAt(0.31, 0.47), 4.0);
+    }
+
+    [Fact]
+    public void An_outline_loses_its_small_corners_only()
+    {
+        Vector2[] house = [new(0, 0), new(5, 0.2f), new(10, 0), new(10, 4), new(10.3f, 4), new(10.3f, 5), new(10, 5), new(10, 10), new(0, 10)];
+        var simple = TileBuilder.Simplify(house, 1);
+        Assert.Equal([new(0, 0), new(0, 10), new(10, 0), new(10, 10)], simple.OrderBy(p => p.X).ThenBy(p => p.Y));
+        Assert.Equal(house.Length, TileBuilder.Simplify(house, 0.01f).Length);
+        Assert.True(TileBuilder.Simplify([new(0, 0), new(0.5f, 0), new(0.5f, 0.5f)], 1).Length < 3);
+    }
+
+    [Fact]
+    public void Only_the_buildings_that_are_high_enough_are_drawn_far_away()
+    {
+        var tile = Tile((_, _) => 0);
+        tile.FixedIndices = 30;
+        tile.Steps.AddRange([(50, 90), (20, 150), (5, 300)]);
+        Assert.Equal((300, 150, 90, 30), (tile.CountAbove(1), tile.CountAbove(10), tile.CountAbove(50), tile.CountAbove(60)));
     }
 }
 
@@ -139,6 +196,55 @@ public class RaisedPartTests
         // The fine tile is still loaded, but the view draws the coarse one, which is higher.
         var tiles = new[] { Flat(16, 500, 1), Flat(12, 502, 2) }.ToDictionary(t => t.Key);
         Assert.Equal(502, SceneCache.GroundOf(tiles, 2, 18, 48.35, 11.79));
+    }
+
+    [Fact]
+    public async Task A_missing_tile_leaves_the_rest_of_the_picture_sharp()
+    {
+        const double latitude = 29.93, longitude = 30.93;
+        TileKey? held = null;
+        var options = new EngineOptions();
+        async Task<SceneTile> Build(TileKey key, CancellationToken ct)
+        {
+            while (held is { } h && h.Up(key.Z) == key && key.Z > 8) await Task.Delay(5, ct);   // like ground that the camera sees for the first time
+            var (lat, lon) = key.ToGeo(0.5, 0.5);
+            return new() { Key = key, Heights = new float[SceneTile.Posts * SceneTile.Posts], Frame = LocalFrames.At(lat, lon, 0), RetryAfter = null, Space = new(key.GroundSize * 0.75, 0, 0) };
+        }
+        // The far edge of what a camera 3 km up sees, looking east.
+        var view = new SceneView(LocalFrames.At(latitude, longitude, 3000), Vector3.Normalize(new(1, 0, -0.15f)), 0.577f, 0.325f) { Sight = 40_000 };
+        var edge = TileKey.At(latitude, longitude + 0.36, 16);
+        held = edge;
+        using var scene = new SceneCache(options, 18, Build, Build, new(options, NullLogger<Throughput>.Instance), NullLogger<SceneCache>.Instance);
+        List<DrawnTile> tiles = [];
+        List<SkylinePart> skyline = [];
+        // Missing counts only what is in sight, and the tiles beside the view come a little later.
+        bool Settled() => tiles.Count(t => t.IsWhole) > 40 && scene.Missing == 1 && tiles.Count(t => !t.IsWhole) == 1;
+        for (var i = 0; i < 2000 && !Settled(); i++)
+        {
+            scene.Upload(_ => { }, _ => { }, 5);
+            scene.Select(view, tiles, skyline);
+            await Task.Delay(5);
+        }
+        Assert.True(Settled());
+
+        var part = Assert.Single(tiles, t => !t.IsWhole);
+        Assert.Equal(8, part.Tile.Key.Z);
+        Assert.Equal(part.Part, edge.Up(part.Part.Z));
+        Assert.True(tiles.Where(t => t.Part.FromGeo(latitude, longitude + 0.05) is { U: >= 0 and < 1, V: >= 0 and < 1 }).All(t => t.Tile.Key.Z >= 12));
+        // Every place is drawn once.
+        foreach (var t in tiles)
+            Assert.DoesNotContain(tiles, other => other != t && other.Part.Z <= t.Part.Z && t.Part.Up(other.Part.Z) == other.Part);
+        held = null;
+    }
+
+    [Fact]
+    public void A_part_of_a_tile_knows_its_place_in_it()
+    {
+        var (lat, lon) = new TileKey(8, 149, 105).ToGeo(0.5, 0.5);
+        var tile = new SceneTile { Key = new(8, 149, 105), Heights = [], Frame = LocalFrames.At(lat, lon, 0), RetryAfter = null };
+        Assert.True(new DrawnTile(tile).IsWhole);
+        Assert.Equal(new Vector4(0, 0, 1, 1), new DrawnTile(tile).Corners);
+        Assert.Equal(new Vector4(0.75f, 0.25f, 1, 0.5f), new DrawnTile(tile, new(10, 149 * 4 + 3, 105 * 4 + 1)).Corners);
     }
 }
 

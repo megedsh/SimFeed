@@ -14,62 +14,111 @@
     <h1>SimFeed</h1>
     <button id="new">New world</button>
     <button id="share">Copy link to this world</button>
+    <label>Click on the map to
+      <select id="tool">
+        <option value="">look around</option>
+        <option value="camera">add a camera</option>
+        <option value="vehicle">add a vehicle</option>
+        <option value="truck">add a truck</option>
+        <option value="person">add a person</option>
+        <option value="personGroup">add a group of people</option>
+        <option value="drone">add a multirotor drone</option>
+        <option value="fixedWingDrone">add a fixed wing drone</option>
+        <option value="bigBird">add a big bird</option>
+        <option value="smallBird">add a small bird</option>
+        <option value="aircraft">add an aircraft</option>
+        <option value="boeing737">add a Boeing 737</option>
+        <option value="boat">add a boat</option>
+        <option value="ship">add a ship</option>
+        <option value="box">add a box</option>
+        <option value="sphere">add a sphere</option>
+        <option value="cylinder">add a cylinder</option>
+      </select>
+    </label>
     <span id="status" role="status"></span>
   </header>
   <main>
     <section id="place">
-      <div class="bar">
-        <label>Click on the map to
-          <select id="tool">
-            <option value="">look around</option>
-            <option value="camera">add a camera</option>
-            <option value="vehicle">add a vehicle</option>
-            <option value="truck">add a truck</option>
-            <option value="person">add a person</option>
-            <option value="personGroup">add a group of people</option>
-            <option value="drone">add a multirotor drone</option>
-            <option value="fixedWingDrone">add a fixed wing drone</option>
-            <option value="bigBird">add a big bird</option>
-            <option value="smallBird">add a small bird</option>
-            <option value="aircraft">add an aircraft</option>
-            <option value="boeing737">add a Boeing 737</option>
-            <option value="boat">add a boat</option>
-            <option value="ship">add a ship</option>
-          </select>
-        </label>
-      </div>
       <div id="map"></div>
     </section>
+    <div class="split" data-size="--map" data-axis="x" role="separator" aria-orientation="vertical" aria-label="Width of the map" tabindex="0"></div>
     <section id="view">
+      <div class="bar">
+        <strong id="watched">No camera</strong>
+        <button type="button" id="untrack" hidden></button>
+        <button type="button" id="stream" hidden>Stop stream</button>
+        <button type="button" id="save" hidden>Save picture</button>
+      </div>
       <div id="screen">
         <video id="video" muted playsinline></video>
         <p id="message">Add a camera on the map, or pick one from the list.</p>
       </div>
-      <p class="hint">Drag the picture to turn the camera. Use the mouse wheel to zoom.</p>
-      <label>Picture
-        <select id="sensor">
-          <option value="visible">normal camera</option>
-          <option value="whiteHot">thermal, white hot</option>
-          <option value="blackHot">thermal, black hot</option>
-        </select>
-      </label>
-      <div class="columns">
-        <div>
-          <h2>In this world</h2>
-          <ul id="items"></ul>
-        </div>
-        <form id="edit" hidden>
-          <h2 id="title"></h2>
-          <label>Height above ground (m) <input id="height" type="number" step="1"></label>
-          <label>Heading (°) <input id="heading" type="number" step="5"></label>
-          <label>Speed (km/h) <input id="speed" type="number" min="0" step="10" value="0"></label>
-          <p class="hint">With a speed, it moves along its heading. Drag its marker to put it elsewhere.</p>
-          <fieldset id="paint"><legend>Color</legend></fieldset>
-        <fieldset id="paint2"><legend>Second color (instead of the details)</legend></fieldset>
-        <button type="button" id="remove">Remove</button>
-        </form>
-      </div>
+      <p class="hint">Drag the picture to turn the camera, use the mouse wheel to zoom, and double-click an entity to track it. Keys: W A S D move, Shift up, C down, Q E pan, R F tilt.</p>
     </section>
+    <div class="split" data-size="--side" data-axis="x" data-reverse role="separator" aria-orientation="vertical" aria-label="Width of the side panel" tabindex="0"></div>
+    <aside>
+      <section id="world">
+        <h2>In this world</h2>
+        <ul id="items"></ul>
+      </section>
+      <div class="split" data-size="--list" data-axis="y" role="separator" aria-label="Height of the list" tabindex="0"></div>
+      <form id="edit">
+        <h2 id="title">Nothing selected</h2>
+        <div id="form" hidden>
+          <label>Height above ground (m) <input id="height" type="number" step="any"></label>
+          <label>Heading (°) <input id="heading" type="number" step="any"></label>
+          <label>Speed (km/h) <input id="speed" type="number" min="0" step="any" value="0"></label>
+          <div id="camera">
+            <p id="angles" class="hint"></p>
+            <label>Picture
+              <select id="sensor">
+                <option value="visible">Visible</option>
+                <option value="whiteHot">Thermal, white hot</option>
+                <option value="blackHot">Thermal, black hot</option>
+              </select>
+            </label>
+            <label>Video quality
+              <select id="quality">
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="custom" disabled>Custom</option>
+              </select>
+            </label>
+            <p id="videoText" class="hint"></p>
+            <div id="weather"></div>
+            <p class="hint">Hold to turn or zoom:</p>
+            <div id="pad">
+              <button type="button" data-rates="0,0,1">Zoom in</button>
+              <button type="button" data-rates="0,1,0">Up</button>
+              <button type="button" data-rates="0,0,-1">Zoom out</button>
+              <button type="button" data-rates="-1,0,0">Left</button>
+              <button type="button" data-rates="0,-1,0">Down</button>
+              <button type="button" data-rates="1,0,0">Right</button>
+            </div>
+            <label>Speed with the keys <input id="fly" type="range" min="0" max="8" step="1" value="4"></label>
+            <p id="flyText" class="hint"></p>
+          </div>
+          <div id="entity">
+            <fieldset id="size" title="Clear a field to go back to the usual size.">
+              <legend>Size (m)</legend>
+              <label>Width <input id="sizeWidth" type="number" min="0" step="any"></label>
+              <label>Height <input id="sizeHeight" type="number" min="0" step="any"></label>
+              <label>Length <input id="sizeLength" type="number" min="0" step="any"></label>
+            </fieldset>
+            <fieldset id="paint"><legend>Color</legend></fieldset>
+            <fieldset id="paint2"><legend>Second color (instead of the details)</legend></fieldset>
+          </div>
+          <div id="overlays"></div>
+          <button type="button" id="remove">Remove</button>
+        </div>
+      </form>
+      <div class="split" data-size="--log" data-axis="y" data-reverse role="separator" aria-label="Height of the messages" tabindex="0"></div>
+      <section id="messages">
+        <h2>Messages</h2>
+        <ul id="log" aria-live="polite"></ul>
+      </section>
+    </aside>
   </main>
 </body>
 </html>

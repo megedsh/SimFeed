@@ -300,6 +300,18 @@ namespace SimFeed.Contracts
         public double Pan { get; set; }
         /// <summary>Up is positive, -90 to 90.</summary>
         public double Tilt { get; set; }
+        /// <summary>
+        /// Where the camera looks, clockwise from true north, 0 to 360. Answers and feedback always have it. A new mount with
+        /// an azimuth or elevation points there, whatever its pan and tilt say.
+        /// </summary>
+        public double? Azimuth { get; set; }
+        /// <summary>Where the camera looks, up from the horizon, -90 to 90. See Azimuth.</summary>
+        public double? Elevation { get; set; }
+        /// <summary>
+        /// True while the camera holds its azimuth and elevation when the mount turns, like a stabilized camera. Left out
+        /// otherwise.
+        /// </summary>
+        public bool? Hold { get; set; }
         /// <summary>Horizontal field of view. Smaller is more zoom.</summary>
         public double FieldOfView { get; set; } = 60;
         /// <summary>A normal or a thermal camera.</summary>
@@ -399,6 +411,18 @@ namespace SimFeed.Contracts
     {
         public double? Pan { get; set; }
         public double? Tilt { get; set; }
+        /// <summary>
+        /// Clockwise from true north. Instead of pan and tilt: the camera turns there, with the orientation that the mount
+        /// has now. With only one of azimuth and elevation, the other stays.
+        /// </summary>
+        public double? Azimuth { get; set; }
+        /// <summary>Up from the horizon, -90 to 90. See Azimuth.</summary>
+        public double? Elevation { get; set; }
+        /// <summary>
+        /// True: the camera keeps its azimuth and elevation when the mount turns. False: it turns with the mount again.
+        /// A new pan or tilt also ends it, unless Hold is true in the same request.
+        /// </summary>
+        public bool? Hold { get; set; }
         public double? FieldOfView { get; set; }
         public CameraSensor? Sensor { get; set; }
         public UpdateWeatherRequest? Weather { get; set; }

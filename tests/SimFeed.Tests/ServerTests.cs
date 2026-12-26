@@ -216,6 +216,28 @@ public sealed class ServerTests(ServerFixture server) : IClassFixture<ServerFixt
     }
 
     [Fact]
+    public async Task A_camera_holds_its_azimuth_while_the_mount_turns()
+    {
+        var w = await _client.CreateWorldAsync("Holding");
+        await _client.AddMountAsync(w.Id, new() { Id = "cam", Coordinates = new(47.14, 9.52, 900) });
+        await _client.AddEntityAsync(w.Id, new() { Id = "balloon", Model = EntityModel.Boeing737, Coordinates = new(47.14, 9.523, 900) });
+        using var live = _client.Connect(w.Id);
+        MountFeedback? last = null;
+        live.Feedback += f => last = f.Mounts[0];
+        await live.StartAsync();
+
+        var set = await _client.UpdateCameraAsync(w.Id, "cam", new() { Azimuth = 90, Elevation = 0, FieldOfView = 20 });
+        Assert.Equal((90, 0, null), (set.Camera.Azimuth!.Value, set.Camera.Elevation!.Value, set.Camera.Hold));
+        await live.AimCameraAsync("cam", hold: true);
+        await Until(() => last?.Camera.Hold == true, "holding");
+        await live.MoveMountAsync("cam", new(47.14, 9.52, 900), new(heading: 140, pitch: 10, roll: 20));
+        await Until(() => last is { Orientation.Heading: 140, Camera: { Azimuth: 90, Elevation: 0 } }, "the same direction after the mount turned");
+        await live.AimCameraAsync("cam", hold: false);
+        await live.MoveMountAsync("cam", new(47.14, 9.52, 900), new(heading: 100));
+        await Until(() => last is { Orientation.Heading: 100, Camera.Hold: null } && Math.Abs(last.Camera.Azimuth!.Value - 90) > 5, "it turns with the mount again");
+    }
+
+    [Fact]
     public async Task A_handler_that_fails_does_not_end_the_connection()
     {
         var w = await _client.CreateWorldAsync();

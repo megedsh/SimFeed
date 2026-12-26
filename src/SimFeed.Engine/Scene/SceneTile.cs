@@ -98,6 +98,28 @@ public readonly record struct TreePatch(Vector3 Center, float Radius, int Start,
 /// <summary>All trees of one model in a tile: 20 numbers for each, a matrix and a colour.</summary>
 public sealed record TreeGroup(List<float> Instances, List<TreePatch> Patches);
 
+/// <summary>
+/// A tile in the picture, or only the part of it where a smaller tile is not loaded yet. Only tiles below
+/// <see cref="TileBuilder.TownZoom"/>, which are nothing but ground, are drawn in parts.
+/// </summary>
+public readonly record struct DrawnTile(SceneTile Tile, TileKey Part)
+{
+    public DrawnTile(SceneTile tile) : this(tile, tile.Key) { }
+
+    public bool IsWhole => Part.Z == Tile.Key.Z;
+
+    /// <summary>The corners of the part, as shares of the tile: west, north, east and south.</summary>
+    public Vector4 Corners
+    {
+        get
+        {
+            var size = 1f / (1 << Part.Z - Tile.Key.Z);
+            float west = Part.X * size - Tile.Key.X, north = Part.Y * size - Tile.Key.Y;
+            return new(west, north, west + size, north + size);
+        }
+    }
+}
+
 /// <summary>One square of the world: terrain, its picture and its buildings.</summary>
 public sealed class SceneTile
 {
@@ -143,6 +165,27 @@ public sealed class SceneTile
         return best;
     }
 
+    /// <summary>Metres that simple ground may be off, as a share of the tile's size: a pixel or two in a small video.</summary>
+    const double GroundTolerance = 0.002;
+    /// <summary>How many cells of <see cref="Heights"/> each square of the drawn ground is wide.</summary>
+    public int GroundStep { get; private set; } = 1;
+
+    /// <summary>Draws the ground with a quarter of the triangles, and flat ground with fewer still. Nothing may have asked for a height before.</summary>
+    public void SimplifyGround()
+    {
+        var tolerance = Key.GroundSize * GroundTolerance;
+        for (GroundStep = 16; GroundStep > 2; GroundStep /= 2)
+            if (Fits()) return;
+
+        bool Fits()
+        {
+            for (var y = 0; y < Posts; y++)
+                for (var x = 0; x < Posts; x++)
+                    if (Math.Abs(HeightAt((double)x / Cells, (double)y / Cells) - Heights[y * Posts + x]) > tolerance) return false;
+            return true;
+        }
+    }
+
     /// <summary>For buildings from tall to low: how many triangle corners there are down to each height.</summary>
     public readonly List<(float Height, int IndexCount)> Steps = [];
 
@@ -156,7 +199,7 @@ public sealed class SceneTile
             if (Steps[middle].Height >= height) low = middle + 1;
             else high = middle;
         }
-        return low == 0 ? 0 : Steps[low - 1].IndexCount;
+        return low == 0 ? FixedIndices : Steps[low - 1].IndexCount;
     }
 
     // Taken by the renderer when it uploads the tile.
@@ -164,6 +207,8 @@ public sealed class SceneTile
     /// <summary>With its buildings and trees.</summary>
     public TileSpace Space { get; set; }
     public int TerrainIndices;
+    /// <summary>What is drawn however far away it is, before the buildings of <see cref="Steps"/>.</summary>
+    public int FixedIndices;
     /// <summary>The ground. Buildings that are far away have none.</summary>
     public GroundTexture? Picture;
     public Dictionary<TreeModel, TreeGroup>? TreeInstances;
@@ -180,14 +225,15 @@ public sealed class SceneTile
 
     public float HeightAt(double u, double v)
     {
-        double x = Math.Clamp(u, 0, 1) * Cells, y = Math.Clamp(v, 0, 1) * Cells;
-        int x0 = Math.Min((int)x, Cells - 1), y0 = Math.Min((int)y, Cells - 1);
+        int step = GroundStep, cells = Cells / step, row = Posts * step;
+        double x = Math.Clamp(u, 0, 1) * cells, y = Math.Clamp(v, 0, 1) * cells;
+        int x0 = Math.Min((int)x, cells - 1), y0 = Math.Min((int)y, cells - 1);
         float fx = (float)(x - x0), fy = (float)(y - y0);
-        var i = y0 * Posts + x0;
+        var i = y0 * row + x0 * step;
         // On the same two triangles that are drawn. In a coarse tile, a smooth surface is metres away from them.
-        float from = Heights[i], to = Heights[i + Posts + 1];
+        float from = Heights[i], to = Heights[i + row + step];
         return fx > fy
-            ? from + (Heights[i + 1] - from) * fx + (to - Heights[i + 1]) * fy
-            : from + (Heights[i + Posts] - from) * fy + (to - Heights[i + Posts]) * fx;
+            ? from + (Heights[i + step] - from) * fx + (to - Heights[i + step]) * fy
+            : from + (Heights[i + row] - from) * fy + (to - Heights[i + row]) * fx;
     }
 }

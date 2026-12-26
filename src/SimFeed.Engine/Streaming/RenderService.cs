@@ -34,9 +34,9 @@ public sealed partial class RenderService(
     readonly Channel<Action<Renderer>> _requests = Channel.CreateUnbounded<Action<Renderer>>(new() { SingleReader = true });
     readonly Dictionary<string, CameraStream> _streams = [];
     readonly Dictionary<string, WorldView> _views = [];
-    readonly LoadGovernor _governor = new(options);
+    LoadGovernor _governor = new(options);
     readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    readonly List<SceneTile> _tiles = [];
+    readonly List<DrawnTile> _tiles = [];
     readonly List<SkylinePart> _skyline = [];
     readonly List<EntityInstance> _entities = [];
     readonly List<MarkedEntity> _marked = [];
@@ -150,10 +150,12 @@ public sealed partial class RenderService(
         try
         {
             context = GlContext.Create();
+            options.Render.DecideFor(context.IsSoftware);
+            _governor = new(options);
             renderer = new(context.Gl, options);
             scene = new(options, tiles, throughput, logs.CreateLogger<SceneCache>());
             _ = encoders.Choice;   // trying them takes a moment, so it starts before the first viewer comes
-            log.LogInformation("Graphics: {Gpu}", renderer.Gpu);
+            log.LogInformation("Graphics: {Gpu}{Simple}", renderer.Gpu, options.Render.DrawsSimply ? ", with a simple picture" : "");
             _started.SetResult();
         }
         catch (Exception e)
@@ -365,7 +367,7 @@ public sealed partial class RenderService(
             {
                 var world = ViewOf(r.World);
                 var info = r.World.Repo.QuerySingle(r.MountId)?.RefreshComponent<MountInfo>() ?? throw new WorldException(404, "The mount was removed.");
-                var settings = new RenderSettings(info.Width, info.Height, 1, options.Render.Antialiasing, options.Render.Lighting);   // always at full quality
+                var settings = new RenderSettings(info.Width, info.Height, 1, options.Render.MostSamples, options.Render.BestLighting);   // always at full quality
                 if (!DrawCamera(world, r.MountId, settings, renderer, scene, now)) throw new WorldException(404, "The mount was removed.");
                 if (scene.Pending > 0 && now < r.Deadline) continue;
                 using var picture = renderer.ReadPicture(settings);

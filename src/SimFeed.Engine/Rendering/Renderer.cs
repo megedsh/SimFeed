@@ -29,12 +29,15 @@ public readonly record struct Atmosphere(Vector3 Sun, float Sunlight, float Shad
 public sealed unsafe class Renderer : IDisposable
 {
     const int ShadowSize = 2048, Cascades = 3;
+    /// <summary>In the simple picture, buildings and trees that are fewer pixels high are left out.</summary>
+    const float LowestBuilding = 4, LowestTree = 4;
     const float Near = 0.5f;
     /// <summary>Metres. Most trees are about this high.</summary>
     const float TreeHeight = 12;
 
     readonly GL _gl;
     readonly EngineOptions _options;
+    readonly bool _simple;
     readonly uint _scene, _shadow, _sky, _overlay, _nv12, _empty;
     readonly uint _shadowMap, _cloudNoise;
     readonly uint[] _shadowBuffers = new uint[Cascades];
@@ -50,7 +53,7 @@ public sealed unsafe class Renderer : IDisposable
     readonly Dictionary<(int, int, int, int, int), Target> _targets = [];
     readonly Dictionary<(uint, string), int> _uniforms = [];
     readonly Dictionary<EntityModel, List<float>> _batches = [];
-    readonly List<(SceneTile Tile, Matrix4x4 Model)> _visible = [];
+    readonly List<(DrawnTile Drawn, Matrix4x4 Model)> _visible = [];
     static readonly string[] ShadowMatrixNames = [.. Enumerable.Range(0, Cascades).Select(i => $"uShadowMatrix[{i}]")];
     static readonly string[] ShadowTexelNames = [.. Enumerable.Range(0, Cascades).Select(i => $"uShadowTexel[{i}]")];
 
@@ -67,7 +70,7 @@ public sealed unsafe class Renderer : IDisposable
 
     public Renderer(GL gl, EngineOptions options)
     {
-        (_gl, _options) = (gl, options);
+        (_gl, _options, _simple) = (gl, options, options.Render.DrawsSimply);
         Gpu = gl.GetStringS(StringName.Renderer) ?? "";
         _scene = Program(Shaders.SceneVertex, Shaders.SceneFragment);
         _shadow = Program(Shaders.SceneVertex, Shaders.ShadowFragment);
@@ -81,7 +84,8 @@ public sealed unsafe class Renderer : IDisposable
 
         _shadowMap = gl.GenTexture();
         gl.BindTexture(TextureTarget.Texture2DArray, _shadowMap);
-        gl.TexStorage3D(TextureTarget.Texture2DArray, 1, SizedInternalFormat.DepthComponent32f, ShadowSize, ShadowSize, Cascades);
+        var shadowSize = _simple ? 1u : ShadowSize;   // the simple picture has no shadows
+        gl.TexStorage3D(TextureTarget.Texture2DArray, 1, SizedInternalFormat.DepthComponent32f, shadowSize, shadowSize, Cascades);
         foreach (var (name, value) in new[]
                  {
                      (TextureParameterName.TextureMinFilter, (int)GLEnum.Linear), (TextureParameterName.TextureMagFilter, (int)GLEnum.Linear),
@@ -127,7 +131,7 @@ public sealed unsafe class Renderer : IDisposable
         _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMaxLevel, picture.Levels.Count - 1);
         _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.LinearMipmapLinear);
         _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMaxAnisotropy, 16f);
+        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMaxAnisotropy, _simple ? 2f : 16f);
         _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
         _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
         tile.GpuBytes += picture.Bytes;
@@ -159,7 +163,7 @@ public sealed unsafe class Renderer : IDisposable
     // ---- frames
 
     /// <summary>Draws a frame. Read it with <see cref="StartVideoRead"/> or <see cref="ReadPicture"/> before drawing the next one.</summary>
-    public void Draw(in SceneView view, Vector3 right, Vector3 up, IReadOnlyList<SceneTile> tiles, IReadOnlyList<SkylinePart> skyline, IReadOnlyList<EntityInstance> entities, RenderSettings settings)
+    public void Draw(in SceneView view, Vector3 right, Vector3 up, IReadOnlyList<DrawnTile> tiles, IReadOnlyList<SkylinePart> skyline, IReadOnlyList<EntityInstance> entities, RenderSettings settings)
     {
         var target = GetTarget(settings);
         float tx = view.TanHalfWidth, ty = view.TanHalfHeight;
@@ -169,7 +173,7 @@ public sealed unsafe class Renderer : IDisposable
         var viewProjection = look * projection;
         var air = settings.Atmosphere;
         var sun = air.Sun;
-        var shadows = settings.Lighting >= LightingMode.EntityShadows && air.Shadows > 0 && air.Sunlight > 0;
+        var shadows = !_simple && settings.Lighting >= LightingMode.EntityShadows && air.Shadows > 0 && air.Sunlight > 0;
 
         FillBatches(view.Camera, entities);
         if (shadows)
@@ -180,15 +184,7 @@ public sealed unsafe class Renderer : IDisposable
         _gl.ClearDepth(0);
         _gl.DepthMask(true);
         _gl.Clear(ClearBufferMask.DepthBufferBit);
-        _gl.Disable(EnableCap.DepthTest);
-        _gl.UseProgram(_sky);
-        Set(_sky, "uForward", view.Forward);
-        Set(_sky, "uRight", right * tx);
-        Set(_sky, "uDown", up * -ty);
-        Set(_sky, "uSensor", (int)settings.Sensor);
-        SetAtmosphere(_sky, air, (float)view.Sight);
-        _gl.BindVertexArray(_empty);
-        _gl.DrawArrays(PrimitiveType.Triangles, 0, 3);
+        if (!_simple) DrawSky(view, right * tx, up * -ty, settings, onlyBehind: false);
 
         _gl.Enable(EnableCap.DepthTest);
         _gl.DepthFunc(DepthFunction.Gequal);
@@ -214,11 +210,19 @@ public sealed unsafe class Renderer : IDisposable
         _gl.ActiveTexture(TextureUnit.Texture1);
         _gl.BindTexture(TextureTarget.Texture2DArray, _shadowMap);
         _gl.ActiveTexture(TextureUnit.Texture0);
-        // How high a tree is in the picture, one metre away.
-        var treePixels = TreeHeight * target.SceneHeight / (2 * ty);
-        DrawTiles(_scene, view, tiles, null, metres => (treePixels / metres) switch { < 9 => 2, < 40 => 1, _ => 0 });
+        // How high something of one metre is in the picture, one metre away.
+        var pixels = target.SceneHeight / (2 * ty);
+        DrawTiles(_scene, view, tiles, null, metres => (TreeHeight * pixels / metres, _simple) switch
+        {
+            ( < LowestTree, true) => null,
+            ( < 50, true) or ( < 9, _) => 2,
+            (_, true) or ( < 40, _) => 1,
+            _ => 0,
+        }, _simple ? LowestBuilding / pixels : 0);
         DrawSkyline(view, skyline);
         DrawEntities(_scene);
+        // On a processor, what the world hides of the sky is not worth drawing first.
+        if (_simple) DrawSky(view, right * tx, up * -ty, settings, onlyBehind: true);
 
         _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, target.SceneBuffer);
         if (settings.Samples > 1 && (target.SceneWidth != target.Width || target.SceneHeight != target.Height))
@@ -231,6 +235,21 @@ public sealed unsafe class Renderer : IDisposable
         _gl.Viewport(0, 0, (uint)target.Width, (uint)target.Height);
         _gl.Disable(EnableCap.DepthTest);
         DrawCredits(target);
+    }
+
+    void DrawSky(in SceneView view, Vector3 right, Vector3 down, in RenderSettings settings, bool onlyBehind)
+    {
+        // The sky is at depth 0, where nothing else is.
+        if (onlyBehind) _gl.DepthFunc(DepthFunction.Equal);
+        else _gl.Disable(EnableCap.DepthTest);
+        _gl.UseProgram(_sky);
+        Set(_sky, "uForward", view.Forward);
+        Set(_sky, "uRight", right);
+        Set(_sky, "uDown", down);
+        Set(_sky, "uSensor", (int)settings.Sensor);
+        SetAtmosphere(_sky, settings.Atmosphere, (float)view.Sight);
+        _gl.BindVertexArray(_empty);
+        _gl.DrawArrays(PrimitiveType.Triangles, 0, 3);
     }
 
     void SetAtmosphere(uint program, in Atmosphere air, float sight)
@@ -267,12 +286,17 @@ public sealed unsafe class Renderer : IDisposable
     }
 
     /// <summary>Three shadow maps, each for a longer part of the view, so that shadows close by are sharp.</summary>
-    void DrawShadows(in SceneView view, IReadOnlyList<SceneTile> tiles, Vector3 sun, bool everything)
+    void DrawShadows(in SceneView view, IReadOnlyList<DrawnTile> tiles, Vector3 sun, bool everything)
     {
         var lla = view.Camera.Origin;
-        var below = tiles.Select(t => (Tile: t, Uv: t.Key.FromGeo(lla.Latitude, lla.Longitude)))
-            .FirstOrDefault(t => t.Uv is { U: >= 0 and <= 1, V: >= 0 and <= 1 });
-        var above = below.Tile is null ? 50 : Math.Max(lla.Altitude - below.Tile.HeightAt(below.Uv.U, below.Uv.V), 1);
+        var above = 50.0;
+        foreach (var (tile, part) in tiles)
+        {
+            if (part.FromGeo(lla.Latitude, lla.Longitude) is not { U: >= 0 and <= 1, V: >= 0 and <= 1 }) continue;
+            var (u, v) = tile.Key.FromGeo(lla.Latitude, lla.Longitude);
+            above = Math.Max(lla.Altitude - tile.HeightAt(u, v), 1);
+            break;
+        }
         // The nearest ground in the picture is at the lower edge.
         var down = MathF.Asin(Math.Clamp(-view.Forward.Z, -1, 1)) + MathF.Atan(view.TanHalfHeight);
         var nearest = down > 0.02f ? (float)Math.Clamp(above / Math.Sin(Math.Min(down, MathF.PI / 2)), 5, 4000) : 60;
@@ -282,7 +306,7 @@ public sealed unsafe class Renderer : IDisposable
 
         var across = Vector3.Normalize(Vector3.Cross(MathF.Abs(sun.Z) > 0.99f ? Vector3.UnitY : Vector3.UnitZ, sun));
         var upward = Vector3.Cross(sun, across);
-        var anchor = tiles.Count > 0 ? tiles[0].Frame.MatrixTo(view.Camera).Translation : default;
+        var anchor = tiles.Count > 0 ? tiles[0].Tile.Frame.MatrixTo(view.Camera).Translation : default;
         var t2 = view.TanHalfWidth * view.TanHalfWidth + view.TanHalfHeight * view.TanHalfHeight;
         _gl.Viewport(0, 0, ShadowSize, ShadowSize);
         _gl.Enable(EnableCap.DepthTest);
@@ -320,46 +344,59 @@ public sealed unsafe class Renderer : IDisposable
         _gl.Disable(EnableCap.PolygonOffsetFill);
     }
 
-    void DrawTiles(uint program, in SceneView view, IReadOnlyList<SceneTile> tiles, (Vector3 Center, float Radius)? only, Func<float, int> treeLevel)
+    void DrawTiles(uint program, in SceneView view, IReadOnlyList<DrawnTile> tiles, (Vector3 Center, float Radius)? only, Func<float, int?> treeLevel, float lowest = 0)
     {
         Set(program, "uInstanced", 0);
         Set(program, "uKind", 0);
         _visible.Clear();
-        foreach (var tile in tiles)
+        foreach (var drawn in tiles)
         {
+            var tile = drawn.Tile;
             var model = tile.Frame.MatrixTo(view.Camera);
             if (only is { } o)
             {
                 if (!tile.Space.Touches(model.Translation, o.Center, o.Radius)) continue;
             }
             else if (!tile.Space.InView(view, model.Translation)) continue;
-            _visible.Add((tile, model));
+            _visible.Add((drawn, model));
         }
         // The nearest first, so that what they hide costs little.
         if (only is null) _visible.Sort((a, b) => a.Model.Translation.LengthSquared().CompareTo(b.Model.Translation.LengthSquared()));
-        foreach (var (tile, model) in _visible)
+        foreach (var (drawn, model) in _visible)
         {
+            var tile = drawn.Tile;
             Set(program, "uModel", model);
+            if (!drawn.IsWhole)
+            {
+                Set(program, "uPart", drawn.Corners);
+                for (var i = 0; i < 4; i++) _gl.Enable(EnableCap.ClipDistance0 + i);
+            }
             if (program == _scene) _gl.BindTexture(TextureTarget.Texture2D, tile.Texture);
             Set(program, "uTileSize", (float)tile.Key.GroundSize);
             _gl.BindVertexArray(tile.VertexArray);
-            _gl.DrawElements(PrimitiveType.Triangles, (uint)tile.IndexCount, DrawElementsType.UnsignedInt, null);
+            // Buildings below this height are too small to see. Zero draws everything.
+            var height = lowest * (model.Translation.Length() - (float)tile.Space.Reach);
+            _gl.DrawElements(PrimitiveType.Triangles, (uint)(height > 0 && tile.Steps.Count > 0 ? tile.CountAbove(height) : tile.IndexCount), DrawElementsType.UnsignedInt, null);
+            if (drawn.IsWhole) continue;
+            for (var i = 0; i < 4; i++) _gl.Disable(EnableCap.ClipDistance0 + i);
+            Set(program, "uPart", new Vector4(-1e6f, -1e6f, 1e6f, 1e6f));
         }
-        _visible.RemoveAll(v => v.Tile.Trees.Count == 0);
+        _visible.RemoveAll(v => v.Drawn.Tile.Trees.Count == 0);
         if (_visible.Count == 0) return;
         Set(program, "uInstanced", 1);
         Set(program, "uKind", 2);
-        foreach (var (tile, model) in _visible)
+        foreach (var (withTrees, model) in _visible)
         {
             Set(program, "uModel", model);
-            foreach (var trees in tile.Trees)
+            foreach (var trees in withTrees.Tile.Trees)
             {
                 int start = 0, count = 0, drawn = -1;
                 foreach (var patch in trees.Patches)
                 {
                     var center = Vector3.Transform(patch.Center, model);
                     if (only is { } ball ? (center - ball.Center).Length() > ball.Radius + patch.Radius : !SceneCache.InView(view, center, patch.Radius)) continue;
-                    var level = Math.Max(treeLevel(Math.Max(center.Length() - patch.Radius, 1)), TreeModels.LevelOf(trees.Model));
+                    if (treeLevel(Math.Max(center.Length() - patch.Radius, 1)) is not { } wanted) continue;
+                    var level = Math.Max(wanted, TreeModels.LevelOf(trees.Model));
                     if (level != drawn || patch.Start != start + count)
                     {
                         DrawTrees(trees.Model, trees.Arrays, drawn, start, count);
@@ -725,7 +762,7 @@ public sealed unsafe class Renderer : IDisposable
         uint Shader(ShaderType type, string source)
         {
             var s = _gl.CreateShader(type);
-            _gl.ShaderSource(s, source);
+            _gl.ShaderSource(s, _simple ? source.Replace("#version 450 core", "#version 450 core\n#define SIMPLE") : source);
             _gl.CompileShader(s);
             if (_gl.GetShader(s, ShaderParameterName.CompileStatus) == 0) throw new InvalidOperationException($"{type}: {_gl.GetShaderInfoLog(s)}");
             return s;
@@ -745,6 +782,7 @@ public sealed unsafe class Renderer : IDisposable
     void Set(uint program, string name, int v) => _gl.Uniform1(Uniform(program, name), v);
     void Set(uint program, string name, float v) => _gl.Uniform1(Uniform(program, name), v);
     void Set(uint program, string name, Vector3 v) => _gl.Uniform3(Uniform(program, name), v.X, v.Y, v.Z);
+    void Set(uint program, string name, Vector4 v) => _gl.Uniform4(Uniform(program, name), v.X, v.Y, v.Z, v.W);
     void Set(uint program, string name, Matrix4x4 m) => _gl.UniformMatrix4(Uniform(program, name), 1, false, (float*)&m);
 
     public static Vector3 ParseColor(string hex)

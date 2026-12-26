@@ -19,7 +19,11 @@ public sealed record OsmBuilding(Box Box, BuildingUse Use, bool HasShops, string
 /// </summary>
 public sealed class OsmBuildings(EngineOptions options, TileDownloader downloader, ILogger log)
 {
-    const string Folder = "buildings-osm";
+    const string Folder = "buildings-osm-2";
+    /// <summary>
+    /// Answers to the request from before it asked how bridges are built. They are asked for again, and used until then.
+    /// </summary>
+    const string OldFolder = "buildings-osm";
     /// <summary>A fast camera passes more tiles than the server answers. The oldest ones are dropped then.</summary>
     const int MaxWaiting = 40;
     /// <summary>Answers in memory. The others are read from disk again.</summary>
@@ -68,9 +72,11 @@ public sealed class OsmBuildings(EngineOptions options, TileDownloader downloade
     }
 
     /// <summary>The answer on disk, however old. Null when there is none.</summary>
-    async Task<IReadOnlyList<OsmBuilding>?> StoredAsync(TileKey key)
+    async Task<IReadOnlyList<OsmBuilding>?> StoredAsync(TileKey key) => await StoredAsync(Folder, key) ?? await StoredAsync(OldFolder, key);
+
+    async Task<IReadOnlyList<OsmBuilding>?> StoredAsync(string folder, TileKey key)
     {
-        try { return await downloader.StoredAsync(Folder, key, ".xml", null, CancellationToken.None) is { Known: true } stored ? stored.Bytes is { } bytes ? Parse(bytes, key) : [] : null; }
+        try { return await downloader.StoredAsync(folder, key, ".xml", null, CancellationToken.None) is { Known: true } stored ? stored.Bytes is { } bytes ? Parse(bytes, key) : [] : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or XmlException or InvalidDataException)
         {
             log.LogWarning("The stored buildings of tile {Tile} cannot be read: {Reason}", key, e.Message);

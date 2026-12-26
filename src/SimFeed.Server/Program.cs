@@ -3,6 +3,7 @@ using System.Net;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Net.Http.Headers;
 using SimFeed.Contracts;
 using SimFeed.Engine;
@@ -53,7 +54,9 @@ app.UseCors();
 app.UseRateLimiter();
 app.UseWebSockets(new() { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 app.UseDefaultFiles();
-app.UseStaticFiles();
+// The skills in the documentation have an example in Python, to read in the browser.
+var fileTypes = new FileExtensionContentTypeProvider { Mappings = { [".py"] = "text/plain; charset=utf-8" } };
+app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = fileTypes });
 
 app.MapGet("/api/status", (RenderService render) => render.Status);
 app.MapGet("/api/terrain", (double latitude, double longitude, TileBuilder ground, CancellationToken ct) =>

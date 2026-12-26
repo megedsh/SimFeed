@@ -230,6 +230,21 @@ public class WorldTests
     }
 
     readonly EngineOptions _options = new();
+    [Fact]
+    public void A_moved_entity_has_its_new_place_in_its_feedback()
+    {
+        var w = World();
+        w.AddEntity(new() { Id = "car", Coordinates = Place });
+        var moved = new GeoPosition(47.15, 9.53, 601);
+        w.Apply(new TelemetryMessage { Entities = [new() { Id = "car", Coordinates = moved, Orientation = new(90) }] });
+        var car = w.Repo.QuerySingle("car") ?? throw new InvalidOperationException("no car");
+        var feedback = WorldSession.EntityFeedback(car)!;
+        Assert.Equal(("car", 47.15, 9.53, 601.0), (feedback.Id, feedback.Coordinates.Latitude, feedback.Coordinates.Longitude, feedback.Coordinates.Altitude));
+        Assert.Equal(90, feedback.Orientation.Heading, 6);
+        w.RemoveEntity("car");
+        Assert.Null(WorldSession.EntityFeedback(car));
+    }
+
     WorldSession World() => new("w", "World", _options);
 
     [Fact]
@@ -339,6 +354,39 @@ public class WorldTests
         for (var i = 0; i < 100; i++) g.Report(0.1);
         Assert.False(g.AtLimit);
         Assert.Equal(best, g.Current);
+    }
+
+    [Fact]
+    public void Without_a_graphics_card_the_picture_is_simple_unless_that_is_turned_off()
+    {
+        static (LightingMode, int) Best(SimpleDrawing simple, bool software)
+        {
+            var o = new EngineOptions { Render = new() { Simple = simple } };
+            o.Render.DecideFor(software);
+            var q = new LoadGovernor(o).Current;
+            return (q.Lighting, q.Samples);
+        }
+        Assert.Equal((LightingMode.Sun, 1), Best(SimpleDrawing.Auto, true));
+        Assert.Equal((LightingMode.FullShadows, 4), Best(SimpleDrawing.Auto, false));
+        Assert.Equal((LightingMode.FullShadows, 4), Best(SimpleDrawing.Off, true));
+        Assert.Equal((LightingMode.Sun, 1), Best(SimpleDrawing.On, false));
+    }
+
+    [Fact]
+    public void On_a_processor_a_quality_step_that_does_not_fit_is_tried_less_and_less()
+    {
+        var o = new EngineOptions();
+        o.Render.DecideFor(true);
+        var g = new LoadGovernor(o);
+        int changes = 0, late = 0;
+        for (var i = 0; i < 600; i++)
+            if (g.Report(g.Step == 0 ? 1 : 0.6))
+            {
+                changes++;
+                if (i >= 300) late++;
+            }
+        Assert.InRange(changes, 6, 20);
+        Assert.InRange(late, 1, 6);
     }
 
     [Fact]

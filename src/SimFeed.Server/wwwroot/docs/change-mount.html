@@ -70,7 +70,7 @@
 
   <h2>Answer</h2>
   <ul>
-    <li><code>PATCH</code> and <code>GET</code> answer <code>200</code> with the whole mount. Its <code>quality</code> is <code>custom</code> only when the numbers in <code>video</code> are not those of another one. Without an id, <code>GET</code> answers with a list of them all.</li>
+    <li><code>PATCH</code> and <code>GET</code> answer <code>200</code> with the whole mount. Its <code>quality</code> is <code>custom</code> only when the numbers in <code>video</code> are not those of another one. It always has <code>azimuth</code> and <code>elevation</code> of the camera, and <code>hold</code> when it is true. Without an id, <code>GET</code> answers with a list of them all.</li>
     <li><code>DELETE</code> answers <code>204</code> and ends the video.</li>
     <li><code>404</code> when there is no such world or mount, and <code>400</code> when a value is not allowed, with <code>custom</code> but no <code>video</code>, or with <code>video</code> and another quality.</li>
   </ul>

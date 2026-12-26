@@ -44,6 +44,8 @@ sealed class WorldView : IDisposable
         /// <summary>The entity that the camera keeps in the middle.</summary>
         public string? Tracked;
         public readonly Steering Steering = new();
+        /// <summary>The azimuth and elevation that the camera holds, gliding to a new one.</summary>
+        public Smoother? Held;
         /// <summary>The ground below the tracked entity, as this camera drew it last.</summary>
         public double? TargetGround;
         /// <summary>What the last picture showed, and when.</summary>
@@ -96,6 +98,19 @@ sealed class WorldView : IDisposable
             rig.Sensor = pointing.Sensor;
             if (rig.Tracked != pointing.Tracked) (rig.Tracked, rig.TargetGround) = (pointing.Tracked, null);
             rig.Sky.Set(weather, now);
+            if (pointing.Held is not { } held) rig.Held = null;
+            else
+            {
+                // It starts from where the camera looks now.
+                if (rig.Held is null && rig.Drawn is not null)
+                {
+                    var p = rig.Motion.At(now);
+                    var c = rig.Camera.At(now);
+                    var (azimuth, elevation) = Attitude.From(new(p[3], p[4], p[5])).PanTilt(c[0], c[1]).AzimuthElevation();
+                    (rig.Held = Smoother.ForDirection()).Push([azimuth, elevation], now);
+                }
+                (rig.Held ??= Smoother.ForDirection()).Push([held.Azimuth, held.Elevation], now);
+            }
             rig.Camera.Push(Smoother.Values(pointing), now);
             rig.Overlays = shown;
             rig.Info = mount;
@@ -122,7 +137,17 @@ sealed class WorldView : IDisposable
     /// </summary>
     public void Aim(string mountId, Rig rig, ILtpConversionContext frame, Attitude mount, long now, SceneCache scene)
     {
-        if (rig.Tracked is not { } id) rig.Steering.Rest(now);
+        if (rig.Tracked is not { } id)
+        {
+            rig.Steering.Rest(now);
+            // A held direction is worked out from the orientation that this frame draws, so the picture stands still.
+            if (rig.Held is not { } held) return;
+            var direction = held.At(now);
+            var (pan, tilt) = mount.PanTiltToward(direction[0], direction[1]);
+            (pan, tilt) = WorldSession.Within(rig.Info, pan, tilt, rig.Camera.At(now)[0]);
+            rig.Camera.Hold(0, pan);
+            rig.Camera.Hold(1, tilt);
+        }
         else if (_entities.TryGetValue(id, out var item))
         {
             var p = item.Motion.At(now);

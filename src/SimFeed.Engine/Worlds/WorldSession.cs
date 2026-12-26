@@ -138,8 +138,12 @@ public sealed partial class WorldSession : IDisposable
         if (!(low >= limits.MinTilt && high <= limits.MaxTilt && low <= high))
             throw new WorldException(400, FormattableString.Invariant($"MinTilt must not be above MaxTilt, and both must be between {limits.MinTilt} and {limits.MaxTilt}."));
         var info = new MountInfo(r.Name ?? "Camera", video.Width, video.Height, video.FrameRate, video.BitrateKbps, min, max, left, right, low, high);
-        return ToMount(Add(r.Id, MountTag, _options.Limits.MaxMountsPerWorld,
-            info, ToPose(r.Coordinates, r.Orientation), Limit(info, camera.Pan, camera.Tilt, camera.FieldOfView, Check(camera.Sensor)), weather, new CameraOverlays([])));
+        var pose = ToPose(r.Coordinates, r.Orientation);
+        CheckNumbers(camera.Azimuth ?? 0, camera.Elevation ?? 0);
+        var pointing = Limit(info, new(camera.Pan, camera.Tilt, camera.FieldOfView, Check(camera.Sensor)));
+        var aimed = (camera.Azimuth ?? camera.Elevation) is not null;
+        pointing = Turn(pointing, info, pose, new(null, null, camera.Azimuth, camera.Elevation, aimed || camera.Hold == true ? camera.Hold : null), telemetry: false);
+        return ToMount(Add(r.Id, MountTag, _options.Limits.MaxMountsPerWorld, info, pose, pointing, weather, new CameraOverlays([])));
     }
 
     public Mount UpdateMount(string id, UpdateMountRequest r)
@@ -148,7 +152,7 @@ public sealed partial class WorldSession : IDisposable
         var info = Read<MountInfo>(e);
         if (ChooseVideo(r.Video, r.Quality) is { } v)
             info = info with { Width = v.Width, Height = v.Height, FrameRate = v.FrameRate, BitrateKbps = v.BitrateKbps };
-        if (r.Coordinates is not null || r.Orientation is not null) SetPose(e, r.Coordinates, r.Orientation);
+        if (r.Coordinates is not null || r.Orientation is not null) InOneStep(() => { MoveMount(e, r.Coordinates, r.Orientation); return true; });
         e.SetWhenNotEqual(info with { Name = r.Name ?? info.Name });
         return ToMount(e);
     }
@@ -157,7 +161,9 @@ public sealed partial class WorldSession : IDisposable
     {
         var e = Find(id, MountTag);
         if (r.Weather is { } w) Change(Read<Weather>(e), w);   // refused before anything else changes
-        Point(e, r.Pan, r.Tilt, r.FieldOfView, r.Sensor);
+        if ((r.Pan ?? r.Tilt) is not null && (r.Azimuth ?? r.Elevation) is not null)
+            throw new WorldException(400, "Send pan and tilt, or azimuth and elevation, not both.");
+        InOneStep(() => { Point(e, new(r.Pan, r.Tilt, r.Azimuth, r.Elevation, r.Hold), r.FieldOfView, r.Sensor); return true; });
         if (r.Weather is { } change) e.UpdateComponent<Weather>(old => old is null ? throw Gone(e) : Change(old, change));
         return ToMount(e);
     }
@@ -169,7 +175,7 @@ public sealed partial class WorldSession : IDisposable
     {
         var e = Find(mountId, MountTag);
         Find(entityId, EntityTag);   // in the same step, or a camera could track something that was removed
-        e.SetWhenNotEqual<CameraPointing>(c => c with { Tracked = entityId });
+        e.SetWhenNotEqual<CameraPointing>(c => c with { Tracked = entityId, Held = null });
         e.SetWhenNotEqual(new Aimed(Stopwatch.GetTimestamp()));   // the video, if there is one, gets the first word
         return ToMount(e);
     });
@@ -243,8 +249,8 @@ public sealed partial class WorldSession : IDisposable
         return InOneStep(() =>
         {
             foreach (var t in message.Entities ?? []) Try(() => Move(Find(t.Id, EntityTag), t.Coordinates, t.Orientation, t.VelocityEnu));
-            foreach (var t in message.Mounts ?? []) Try(() => SetPose(Find(t.Id, MountTag), t.Coordinates, t.Orientation));
-            foreach (var t in message.Cameras ?? []) Try(() => Point(Find(t.MountId, MountTag), t.Pan, t.Tilt, t.FieldOfView, keepTracking: true));
+            foreach (var t in message.Mounts ?? []) Try(() => MoveMount(Find(t.Id, MountTag), t.Coordinates, t.Orientation));
+            foreach (var t in message.Cameras ?? []) Try(() => Point(Find(t.MountId, MountTag), new(t.Pan, t.Tilt, t.Azimuth, t.Elevation, t.Hold), t.FieldOfView, telemetry: true));
             return errors;
         });
 
@@ -259,7 +265,7 @@ public sealed partial class WorldSession : IDisposable
     {
         CheckNumbers(m.PanRate, m.TiltRate, m.ZoomRate);
         var e = Find(m.MountId, MountTag);
-        if (m.PanRate != 0 || m.TiltRate != 0) e.SetWhenNotEqual<CameraPointing>(c => c is null ? c! : c with { Tracked = null });
+        if (m.PanRate != 0 || m.TiltRate != 0) e.SetWhenNotEqual<CameraPointing>(c => c is null ? c! : c with { Tracked = null, Held = null });
         e.SetComponent(new PtzMotion(
             Math.Clamp(m.PanRate, -360, 360), Math.Clamp(m.TiltRate, -360, 360), Math.Clamp(m.ZoomRate, -5, 5), DateTime.UtcNow + PtzTimeout));
     }
@@ -286,8 +292,8 @@ public sealed partial class WorldSession : IDisposable
                 e.UpdateComponent<CameraPointing>(c =>
                 {
                     if (c is null) throw Gone(e);
-                    var turn = c.Tracked is null ? seconds : 0;   // tracking that started after the message wins
-                    return Limit(info, c.Pan + ptz.PanRate * turn, c.Tilt + ptz.TiltRate * turn, c.FieldOfView * Math.Pow(2, -ptz.ZoomRate * seconds), c.Sensor, c.Tracked);
+                    var turn = c.Tracked is null && c.Held is null ? seconds : 0;   // tracking or holding that started after the message wins
+                    return Limit(info, c with { Pan = c.Pan + ptz.PanRate * turn, Tilt = c.Tilt + ptz.TiltRate * turn, FieldOfView = c.FieldOfView * Math.Pow(2, -ptz.ZoomRate * seconds) });
                 });
             }
             catch (WorldException) { }   // deleted just now
@@ -381,30 +387,80 @@ public sealed partial class WorldSession : IDisposable
     static CameraSensor Check(CameraSensor sensor) =>
         Enum.IsDefined(sensor) ? sensor : throw new WorldException(400, "Unknown camera sensor.");
 
-    /// <summary>
-    /// A new pan or tilt ends the tracking. Telemetry does not, and its pan and tilt wait until the tracking ends:
-    /// a simulator that gets the camera's feedback sends it back as its own telemetry.
-    /// </summary>
-    static void Point(IEntity e, double? pan, double? tilt, double? fieldOfView, CameraSensor? sensor = null, bool keepTracking = false)
+    /// <summary>Where a request wants a camera to look. Everything that is left out stays.</summary>
+    readonly record struct Turning(double? Pan, double? Tilt, double? Azimuth, double? Elevation, bool? Hold);
+
+    /// <summary>A held azimuth and elevation need a new pan and tilt whenever the mount turns.</summary>
+    static void MoveMount(IEntity e, GeoPosition? position, Orientation? orientation)
     {
-        CheckNumbers(pan ?? 0, tilt ?? 0, fieldOfView ?? 0);
-        var info = Read<MountInfo>(e);
+        SetPose(e, position, orientation);
+        if (orientation is null) return;
+        var (info, pose) = (Read<MountInfo>(e), Read<Pose>(e));
+        e.SetWhenNotEqual<CameraPointing>(c => c?.Held is { } held ? Keep(c, info, pose, held) : c!);
+    }
+
+    static Attitude AttitudeOf(Pose p) => Attitude.From(new(p.Heading, p.Pitch, p.Roll));
+
+    static CameraPointing Keep(CameraPointing c, MountInfo info, Pose pose, (double Azimuth, double Elevation) held)
+    {
+        var (pan, tilt) = AttitudeOf(pose).PanTiltToward(held.Azimuth, held.Elevation);
+        (pan, tilt) = Within(info, pan, tilt, c.Pan);
+        return c with { Pan = pan, Tilt = tilt, Held = held };
+    }
+
+    static void Point(IEntity e, Turning turning, double? fieldOfView, CameraSensor? sensor = null, bool telemetry = false)
+    {
+        CheckNumbers(turning.Pan ?? 0, turning.Tilt ?? 0, turning.Azimuth ?? 0, turning.Elevation ?? 0, fieldOfView ?? 0);
+        var (info, pose) = (Read<MountInfo>(e), Read<Pose>(e));
         if (sensor is { } s) Check(s);
         e.UpdateComponent<CameraPointing>(c =>
         {
             if (c is null) throw Gone(e);
-            var tracked = keepTracking || (pan ?? tilt) is null ? c.Tracked : null;
-            return tracked is null
-                ? Limit(info, pan ?? c.Pan, tilt ?? c.Tilt, fieldOfView ?? c.FieldOfView, sensor ?? c.Sensor)
-                : Limit(info, c.Pan, c.Tilt, fieldOfView ?? c.FieldOfView, sensor ?? c.Sensor, tracked);
+            var zoomed = c with { FieldOfView = Math.Clamp(fieldOfView ?? c.FieldOfView, info.MinFieldOfView, info.MaxFieldOfView), Sensor = sensor ?? c.Sensor };
+            return Turn(zoomed, info, pose, turning, telemetry);
         });
     }
 
-    static CameraPointing Limit(MountInfo info, double pan, double tilt, double fieldOfView, CameraSensor sensor, string? tracked = null)
+    /// <summary>
+    /// A new direction ends the tracking. Telemetry does not, and what it says about the direction waits until the
+    /// tracking ends: a simulator that gets the camera's feedback sends it back as its own telemetry. For the same reason
+    /// its pan and tilt do not end the holding of an azimuth and elevation, and win over an azimuth and elevation.
+    /// </summary>
+    static CameraPointing Turn(CameraPointing c, MountInfo info, Pose pose, Turning t, bool telemetry)
     {
-        CheckNumbers(pan, tilt, fieldOfView);
-        (pan, tilt) = Within(info, pan, tilt);
-        return new(pan, tilt, Math.Clamp(fieldOfView, info.MinFieldOfView, info.MaxFieldOfView), sensor, tracked);
+        var manual = (t.Pan ?? t.Tilt) is not null;
+        var aimed = !manual && (t.Azimuth ?? t.Elevation) is not null;
+        if (c.Tracked is not null)
+        {
+            if (telemetry || !(manual || aimed || t.Hold == true)) return c;
+            c = c with { Tracked = null };
+        }
+        // Feedback has both, and its hold can be older than the pan or PTZ that ended the holding, and would start it again.
+        if (telemetry && manual && t.Hold == true && (t.Azimuth ?? t.Elevation) is not null) t = t with { Hold = null };
+        var held = t.Hold == false ? null : c.Held;
+        if (manual && telemetry && held is not null) manual = false;
+        var attitude = AttitudeOf(pose);
+        if (aimed)
+        {
+            var now = held ?? attitude.PanTilt(c.Pan, c.Tilt).AzimuthElevation();
+            var to = (Azimuth: AngleUtils.Normalize(t.Azimuth ?? now.Azimuth), Elevation: Math.Clamp(t.Elevation ?? now.Elevation, -90, 90));
+            var turned = Keep(c, info, pose, to);
+            return held is not null || t.Hold == true ? turned : turned with { Held = null };
+        }
+        if (manual)
+        {
+            (c, held) = (Limit(info, c with { Pan = t.Pan ?? c.Pan, Tilt = t.Tilt ?? c.Tilt }), null);
+            return c with { Held = t.Hold == true ? attitude.PanTilt(c.Pan, c.Tilt).AzimuthElevation() : null };
+        }
+        if (t.Hold == true) held ??= attitude.PanTilt(c.Pan, c.Tilt).AzimuthElevation();
+        return held is { } keep ? Keep(c, info, pose, keep) : c with { Held = null };
+    }
+
+    static CameraPointing Limit(MountInfo info, CameraPointing c)
+    {
+        CheckNumbers(c.Pan, c.Tilt, c.FieldOfView);
+        var (pan, tilt) = Within(info, c.Pan, c.Tilt);
+        return c with { Pan = pan, Tilt = tilt, FieldOfView = Math.Clamp(c.FieldOfView, info.MinFieldOfView, info.MaxFieldOfView) };
     }
 
     /// <summary>
@@ -561,11 +617,24 @@ public sealed partial class WorldSession : IDisposable
     public static MountFeedback? Feedback(IEntity e)
     {
         if (e.RefreshComponent<Pose>() is not { } pose || e.RefreshComponent<CameraPointing>() is not { } camera || e.RefreshComponent<Weather>() is not { } weather) return null;
+        var (azimuth, elevation) = AttitudeOf(pose).PanTilt(camera.Pan, camera.Tilt).AzimuthElevation();
         return new()
         {
             Id = e.Id, Coordinates = new(pose.Latitude, pose.Longitude, pose.Altitude), Orientation = new(pose.Heading, pose.Pitch, pose.Roll),
-            Camera = new() { Pan = camera.Pan, Tilt = camera.Tilt, FieldOfView = camera.FieldOfView, Sensor = camera.Sensor, Weather = ToWeather(weather) },
+            // Rounded, because the directions are computed in single precision.
+            Camera = new() { Pan = camera.Pan, Tilt = camera.Tilt, Azimuth = Math.Round(azimuth, 3) % 360, Elevation = Math.Round(elevation, 3), Hold = camera.Held is null ? null : true, FieldOfView = camera.FieldOfView, Sensor = camera.Sensor, Weather = ToWeather(weather) },
             TrackedEntityId = camera.Tracked,
+        };
+    }
+
+    /// <summary>Null when the entity was removed.</summary>
+    public static EntityFeedbackMessage? EntityFeedback(IEntity e)
+    {
+        if (e.RefreshComponent<Pose>() is not { } pose) return null;
+        return new()
+        {
+            Id = e.Id, Time = DateTimeOffset.UtcNow,
+            Coordinates = new(pose.Latitude, pose.Longitude, pose.Altitude), Orientation = new(pose.Heading, pose.Pitch, pose.Roll),
         };
     }
 

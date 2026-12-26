@@ -50,6 +50,9 @@ public sealed class Smoother(Func<double[], double[], bool> isJump, double short
     /// <summary>A step of a mouse wheel comes alone, so a camera always takes a moment to get there.</summary>
     public static Smoother ForCamera() => new((_, _) => false, 0.15, true, false, false);
 
+    /// <summary>Azimuth and elevation.</summary>
+    public static Smoother ForDirection() => new((_, _) => false, 0.15, true, false);
+
     public static double[] Values(Pose p) => [p.Latitude, p.Longitude, p.Altitude, p.Heading, p.Pitch, p.Roll];
     /// <summary>The logarithm of the field of view, because equal steps in it look like equal steps in zoom.</summary>
     public static double[] Values(CameraPointing c) => [c.Pan, c.Tilt, Math.Log(c.FieldOfView)];

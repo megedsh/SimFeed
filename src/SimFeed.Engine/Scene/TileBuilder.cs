@@ -29,6 +29,12 @@ public sealed class TileBuilder(EngineOptions options, TileDownloader downloader
         /// <summary>Where a wall is behind another one in the same place.</summary>
         public Dictionary<(Vector2[] Ring, int Edge), List<CoveredPiece>> Covered => _covered.Value;
 
+        readonly Lazy<ILookup<int, Box>> _tops = new(() => Map.GetValueOrDefault("building", []).Where(b => !b.Flag("hide_3d"))
+            .SelectMany(b => b.Parts, (b, ring) => (Height: (int)b.Number("render_height", 5), Box: Box.Of(ring))).ToLookup(p => p.Height, p => p.Box));
+
+        /// <summary>Whether another part of a building ends where this one starts.</summary>
+        public bool StandsOnAnother(Vector2[] ring, float bottom) => bottom > 0 && _tops.Value[(int)bottom].Any(below => below.Shared(Box.Of(ring)) > 0);
+
         (IReadOnlyList<OsmBuilding>? From, Dictionary<Vector2[], BuildingFacts> Facts)? _buildings;
 
         /// <summary>What the buildings are for. Kept for the many small tiles that share this one.</summary>
@@ -109,11 +115,22 @@ public sealed class TileBuilder(EngineOptions options, TileDownloader downloader
         // Far away, bridges are drawn like the towers there.
         var bridges = key.Z >= TownZoom ? await Try(async () => (BridgePlan?)await BridgesAsync(mapTile).WaitAsync(ct), "bridge") ?? BridgePlan.None : null;
         var mesh = new MeshData();
+        if (options.Render.DrawsSimply) tile.SimplifyGround();
         AddTerrain(mesh, tile, heights, ring);
         tile.TerrainIndices = mesh.Indices.Count;
-        if (key.Z >= TownZoom && map.TryGetValue("building", out var buildings))
-            foreach (var b in buildings) AddBuildings(mesh, tile, area, b, facts, mapTile.Covered, bridges!.Towers);
-        if (bridges is not null) new BridgeBuilder(mesh, tile, area, bridges).AddAll();
+        var buildings = key.Z >= TownZoom ? map.GetValueOrDefault("building", []) : [];
+        if (!options.Render.DrawsSimply)
+        {
+            foreach (var b in buildings) AddBuildings(mesh, tile, area, b, facts, mapTile, bridges!.Towers);
+            if (bridges is not null) new BridgeBuilder(mesh, tile, area, bridges).AddAll();
+        }
+        else
+        {
+            // From tall to low, so that the low ones can be left out when they are far away.
+            if (bridges is not null) new BridgeBuilder(mesh, tile, area, bridges).AddAll();
+            tile.FixedIndices = mesh.Indices.Count;
+            AddFromTall(mesh, tile, buildings.Select(b => (Height(b), (Action)(() => AddBuildings(mesh, tile, area, b, facts, mapTile, bridges!.Towers, coarse: CoarseMetres(key.Z))))));
+        }
         tile.Mesh = mesh;
         tile.Space = TileSpace.Of(mesh, key.GroundSize) with { Relief = inner.Max() - inner.Min() };
         tile.TreeInstances = options.Render.Trees && key.Z > TownZoom ? TreePlanter.Plant(map, tile, area, options.Render.TreeDensity, colors, (float)options.Imagery.Strength) : [];
@@ -165,43 +182,93 @@ public sealed class TileBuilder(EngineOptions options, TileDownloader downloader
         (List<OsmBuilding>, Lazy<Task<BridgePlan>>) New()
         {
             _bridgeOrder.Enqueue(tile.Key);
-            return (structures, new(() => PlanBridgesAsync(tile, structures)));
+            return (structures, new(() => Task.Run(() => PlanBridgesAsync(tile, structures))));   // not in the tile that asks first, which would hold up the others
         }
     }
 
     async Task<BridgePlan> PlanBridgesAsync(MapTile tile, List<OsmBuilding> structures)
     {
-        const int groundZoom = 15;
-        var tiles = new List<(Dictionary<string, List<MapFeature>>, int, int)> { (tile.Map, 0, 0) };
         var n = 1 << tile.Key.Z;
-        foreach (var (dx, dy) in Bridges.Leaving(tile.Map))
+        var around = await AroundAsync(tile);
+        var bridges = new Bridges(around, tile.Key.GroundSize);
+        // The decks of the next tile are as high at the border as these.
+        var edges = await Task.WhenAll(around.Skip(1).Select(async t =>
         {
-            var next = new TileKey(tile.Key.Z, (tile.Key.X + dx + n) % n, tile.Key.Y + dy);
-            if (next.Y >= 0 && next.Y < n && await MapAsync(next) is var other && other.Key == next) tiles.Add((other.Map, dx, dy));
-        }
-        var metres = tile.Key.GroundSize;
-        var bridges = new Bridges(tiles, metres);
-        // The ground as it is drawn, so that the ends of the bridges meet it.
-        var grounds = new Dictionary<TileKey, SceneTile>();
-        foreach (var key in bridges.Places.Select(p => KeyOf(p).Key).Distinct().ToList())
+            var next = new TileKey(tile.Key.Z, (tile.Key.X + t.X + n) % n, tile.Key.Y + t.Y);
+            var heights = await _bridgeEdges.GetAsync(next, EdgesAsync);
+            return heights.Select(h => (h.At + new Vector2(t.X, t.Y), h.Height));
+        }));
+        return bridges.Solve(await GroundBelowAsync(bridges, tile.Key), p => structures.Where(b => b.Box.Contains(p / (float)tile.Key.GroundSize)).MinBy(b => b.Box.Size)?.Structure ?? "", edges.SelectMany(e => e));
+
+        async Task<IReadOnlyList<(Vector2 At, float Height)>> EdgesAsync(TileKey key)
         {
-            var points = Ring(key);
-            var heights = await elevation.SampleAsync(points, groundZoom, CancellationToken.None);
-            var (map, mapKey) = await MapAsync(key.Up(tile.Key.Z));
-            await ShapeAsync(map, key, MapArea.For(key, mapKey.Z), points, heights, groundZoom, CancellationToken.None);
-            var (lat, lon) = key.ToGeo(0.5, 0.5);
-            var undulation = (float)Geoid.Undulation(lat, lon);
-            grounds[key] = new() { Key = key, Frame = LocalFrames.At(lat, lon, 0), RetryAfter = null, Heights = [.. Enumerable.Range(0, Posts * Posts).Select(i => heights[(i / Posts + 1) * (Posts + 2) + i % Posts + 1] + undulation)] };
+            var alone = new Bridges(await AroundAsync(await MapAsync(key)), key.GroundSize);
+            return alone.HeightsAtEdges(await GroundBelowAsync(alone, key));
         }
-        return bridges.Solve(p => KeyOf(p) is var (key, u, v) ? grounds[key].HeightAt(u, v) : 0,
-            p => structures.Where(b => b.Box.Contains(p / (float)metres)).MinBy(b => b.Box.Size)?.Structure ?? "");
+
+        // The tile itself, and those that its bridges go to.
+        async Task<List<(Dictionary<string, List<MapFeature>> Map, int X, int Y)>> AroundAsync(MapTile middle)
+        {
+            var tiles = await Task.WhenAll(Bridges.Leaving(middle.Map).Select(async d =>
+            {
+                var next = new TileKey(middle.Key.Z, (middle.Key.X + d.X + n) % n, middle.Key.Y + d.Y);
+                return next.Y >= 0 && next.Y < n && await MapAsync(next) is var other && other.Key == next ? (other.Map, d.X, d.Y) : default;
+            }));
+            return [(middle.Map, 0, 0), .. tiles.Where(t => t.Map is not null)];
+        }
+    }
+
+    readonly KeptTasks<TileKey, IReadOnlyList<(Vector2 At, float Height)>> _bridgeEdges = new(2 * KeptMaps);
+    readonly KeptTasks<TileKey, SceneTile> _bridgeGrounds = new(4 * KeptMaps);
+
+    /// <summary>The ground below bridges as it is drawn, so that their ends meet it. Places are in metres from the corner of a map tile.</summary>
+    async Task<Func<Vector2, float>> GroundBelowAsync(Bridges bridges, TileKey tile)
+    {
+        const int groundZoom = 15;
+        var metres = tile.GroundSize;
+        var grounds = (await Task.WhenAll(bridges.Places.Select(p => KeyOf(p).Key).Distinct().Select(k => _bridgeGrounds.GetAsync(k, LoadAsync)))).ToDictionary(g => g.Key);
+        return p => KeyOf(p) is var (key, u, v) ? grounds[key].HeightAt(u, v) : 0;
 
         (TileKey Key, double U, double V) KeyOf(Vector2 p)
         {
-            var (lat, lon) = tile.Key.ToGeo(p.X / metres, p.Y / metres);
+            var (lat, lon) = tile.ToGeo(p.X / metres, p.Y / metres);
             var key = TileKey.At(lat, lon, groundZoom);
             var (u, v) = key.FromGeo(lat, lon);
             return (key, u, v);
+        }
+
+        async Task<SceneTile> LoadAsync(TileKey key)
+        {
+            var points = Ring(key);
+            var heights = await elevation.SampleAsync(points, groundZoom, CancellationToken.None);
+            var (map, mapKey) = await MapAsync(key.Up(tile.Z));
+            await ShapeAsync(map, key, MapArea.For(key, mapKey.Z), points, heights, groundZoom, CancellationToken.None);
+            var (lat, lon) = key.ToGeo(0.5, 0.5);
+            var undulation = (float)Geoid.Undulation(lat, lon);
+            return new() { Key = key, Frame = LocalFrames.At(lat, lon, 0), RetryAfter = null, Heights = [.. Enumerable.Range(0, Posts * Posts).Select(i => heights[(i / Posts + 1) * (Posts + 2) + i % Posts + 1] + undulation)] };
+        }
+    }
+
+    /// <summary>Work that several tiles need, done once. The oldest results are forgotten, and failed work is tried again.</summary>
+    sealed class KeptTasks<TKey, T>(int most) where TKey : notnull
+    {
+        readonly ConcurrentDictionary<TKey, Lazy<Task<T>>> _tasks = new();
+        readonly ConcurrentQueue<TKey> _order = new();
+
+        public async Task<T> GetAsync(TKey key, Func<TKey, Task<T>> work)
+        {
+            var entry = _tasks.GetOrAdd(key, k =>
+            {
+                _order.Enqueue(k);
+                return new(() => Task.Run(() => work(k)));
+            });
+            while (_tasks.Count > most && _order.TryDequeue(out var old)) _tasks.TryRemove(old, out _);
+            try { return await entry.Value; }
+            catch
+            {
+                _tasks.TryRemove(key, out _);
+                throw;
+            }
         }
     }
 
@@ -340,7 +407,13 @@ public sealed class TileBuilder(EngineOptions options, TileDownloader downloader
             mapTile = await MapAsync(mapTile.Key).WaitAsync(ct);
             var (map, mapKey) = mapTile;
             (facts, _) = await FactsAsync(mapTile, false, ct);
-            bridges = await BridgesAsync(mapTile).WaitAsync(ct);
+            try { bridges = await BridgesAsync(mapTile).WaitAsync(ct); }
+            catch (Exception e) when (!ct.IsCancellationRequested)
+            {
+                // The buildings are drawn without them.
+                retry = TimeSpan.FromSeconds(30);
+                Warn("bridge", key, e);
+            }
             if (map.ContainsKey("building") || bridges.Decks.Count > 0)
             {
                 // With one extra ring of points, as for the detailed ground, so that both are shaped by the same steps.
@@ -364,51 +437,60 @@ public sealed class TileBuilder(EngineOptions options, TileDownloader downloader
         var mesh = new MeshData();
         var area = MapArea.For(key, mapTile.Key.Z);
         var parts = mapTile.Map.GetValueOrDefault("building", [])
-            .Select(b => (Height: (float)b.Number("render_height", 5), Add: (Action)(() => AddBuildings(mesh, tile, area, b, facts, mapTile.Covered, bridges.Towers, foundations: false))))
+            .Select(b => (Height: Height(b), Add: (Action)(() => AddBuildings(mesh, tile, area, b, facts, mapTile, bridges.Towers, foundations: false, coarse: options.Render.DrawsSimply ? CoarseMetres(TownZoom) : 0))))
             .Concat(new BridgeBuilder(mesh, tile, area, bridges).Parts());
-        foreach (var (height, add) in parts.Where(p => p.Height >= Skyline.LowestBuilding).OrderByDescending(p => p.Height))
+        AddFromTall(mesh, tile, parts.Where(p => p.Height >= Skyline.LowestBuilding));
+        tile.Mesh = mesh;
+        tile.Space = TileSpace.Of(mesh, key.GroundSize);
+        return tile;
+    }
+
+    static float Height(MapFeature building) => (float)building.Number("render_height", 5);
+
+    /// <summary>Adds buildings from tall to low, and remembers in the tile where each height ends.</summary>
+    static void AddFromTall(MeshData mesh, SceneTile tile, IEnumerable<(float Height, Action Add)> parts)
+    {
+        foreach (var (height, add) in parts.OrderByDescending(p => p.Height))
         {
             add();
             var step = (height, mesh.Indices.Count);
             if (tile.Steps.Count > 0 && tile.Steps[^1].Height == step.Item1) tile.Steps[^1] = step;
             else tile.Steps.Add(step);
         }
-        tile.Mesh = mesh;
-        tile.Space = TileSpace.Of(mesh, key.GroundSize);
-        return tile;
     }
 
     static void AddTerrain(MeshData mesh, SceneTile tile, float[] ringHeights, int ring)
     {
         var key = tile.Key;
         var spacing = (float)(key.GroundSize / Cells);
-        for (var y = 0; y < Posts; y++)
-            for (var x = 0; x < Posts; x++)
+        int step = tile.GroundStep, cells = Cells / step, posts = cells + 1;
+        for (var y = 0; y < Posts; y += step)
+            for (var x = 0; x < Posts; x += step)
             {
                 var (lat, lon) = key.ToGeo((double)x / Cells, (double)y / Cells);
                 var i = (y + 1) * ring + x + 1;
                 var normal = Vector3.Normalize(new(ringHeights[i - 1] - ringHeights[i + 1], ringHeights[i + ring] - ringHeights[i - ring], 2 * spacing));
                 mesh.Vertices.Add(new(tile.Frame.LlaToLtp(new(lat, lon, tile.Heights[y * Posts + x])).ToVector3(), normal, new((float)x / Cells, (float)y / Cells), 0));
             }
-        for (var y = 0; y < Cells; y++)
-            for (var x = 0; x < Cells; x++)
+        for (var y = 0; y < cells; y++)
+            for (var x = 0; x < cells; x++)
             {
-                var i = (uint)(y * Posts + x);
-                mesh.Indices.AddRange([i, i + 1, i + Posts + 1, i, i + Posts + 1, i + Posts]);
+                uint i = (uint)(y * posts + x), below = i + (uint)posts;
+                mesh.Indices.AddRange([i, i + 1, below + 1, i, below + 1, below]);
             }
         // A skirt around the edge hides the cracks between tiles of different detail.
         var depth = new Vector3(0, 0, -(spacing * 0.8f + 5));
         for (var side = 0; side < 4; side++)
         {
             var start = (uint)mesh.Vertices.Count;
-            for (var k = 0; k < Posts; k++)
+            for (var k = 0; k < posts; k++)
             {
-                var i = side switch { 0 => k, 1 => (Posts - 1) * Posts + k, 2 => k * Posts, _ => k * Posts + Posts - 1 };
+                var i = side switch { 0 => k, 1 => cells * posts + k, 2 => k * posts, _ => k * posts + cells };
                 var v = mesh.Vertices[i];
                 mesh.Vertices.Add(v);
                 mesh.Vertices.Add(v with { Position = v.Position + depth });
             }
-            for (var k = 0u; k < Cells; k++)
+            for (var k = 0u; k < cells; k++)
             {
                 var i = start + k * 2;
                 mesh.Indices.AddRange([i, i + 1, i + 3, i, i + 3, i + 2]);
@@ -417,7 +499,7 @@ public sealed class TileBuilder(EngineOptions options, TileDownloader downloader
     }
 
     void AddBuildings(MeshData mesh, SceneTile tile, MapArea area, MapFeature feature, Dictionary<Vector2[], BuildingFacts>? facts,
-        Dictionary<(Vector2[] Ring, int Edge), List<CoveredPiece>> covered, IReadOnlySet<ShapeId> towers, bool foundations = true)
+        MapTile map, IReadOnlySet<ShapeId> towers, bool foundations = true, float coarse = 0)
     {
         if (feature.Kind != GeometryKind.Polygon || feature.Flag("hide_3d")) return;
         var height = (float)feature.Number("render_height", 5);
@@ -443,13 +525,53 @@ public sealed class TileBuilder(EngineOptions options, TileDownloader downloader
             if (polygon.Count == 0 || towers.Contains(ShapeId.Of(polygon[0])) || !area.Owns(polygon[0].Aggregate(Vector2.Zero, (a, b) => a + b) / polygon[0].Length)) return;
             var before = mesh.Indices.Count;
             var windows = facts is not null && facts.TryGetValue(polygon[0], out var known) ? BuildingWindows.For(known) : new(WindowStyle.None);
-            try { AddBuilding(mesh, tile, [.. polygon.Select(ring => Array.ConvertAll(ring, area.ToTile))], height, bottom, color, windows, foundations, (ring, edge) => covered.GetValueOrDefault((polygon[ring], edge))); }
+            try
+            {
+                if (coarse > 0)
+                {
+                    var outline = polygon.Select(ring => Simplify(ring, coarse / (float)area.Tile.GroundSize)).Where(r => r.Length >= 3).ToList();
+                    if (outline.Count > 0 && Area(outline[0]) > 0)
+                        AddBuilding(mesh, tile, [.. outline.Select(ring => Array.ConvertAll(ring, area.ToTile))], height, bottom, color, windows, foundations: false, undersides: false);
+                }
+                else AddBuilding(mesh, tile, [.. polygon.Select(ring => Array.ConvertAll(ring, area.ToTile))], height, bottom, color, windows, foundations, (ring, edge) => map.Covered.GetValueOrDefault((polygon[ring], edge)), map.StandsOnAnother(polygon[0], bottom));
+            }
             catch (Exception e)
             {
                 // Without this one building, and not without the whole tile.
                 mesh.Indices.RemoveRange(before, mesh.Indices.Count - before);
                 log.LogWarning("A building in tile {Tile} was left out: {Reason}", tile.Key, e.Message);
             }
+        }
+    }
+
+    /// <summary>How far the outlines of buildings in the simple picture may be off. Close to the camera they are exact.</summary>
+    static float CoarseMetres(int zoom) => zoom switch { <= 14 => 4, 15 => 2, _ => 0 };
+
+    /// <summary>Leaves out the corners of a ring that are closer than this to the line between those that stay.</summary>
+    public static Vector2[] Simplify(Vector2[] ring, float tolerance)
+    {
+        // It starts at a corner that stays: the one furthest from the first.
+        var start = Enumerable.Range(0, ring.Length).MaxBy(i => Vector2.DistanceSquared(ring[i], ring[0]));
+        var kept = new List<Vector2> { ring[start] };
+        var last = 0;
+        for (var i = 1; i < ring.Length; i++)
+        {
+            var next = ring[(start + i + 1) % ring.Length];
+            for (var k = last + 1; k <= i; k++)
+            {
+                if (Distance(ring[(start + k) % ring.Length], kept[^1], next) <= tolerance) continue;
+                kept.Add(ring[(start + i) % ring.Length]);
+                last = i;
+                break;
+            }
+        }
+        return [.. kept];
+
+        static float Distance(Vector2 p, Vector2 a, Vector2 b)
+        {
+            var way = b - a;
+            var t = way.LengthSquared() > 0 ? Math.Clamp(Vector2.Dot(p - a, way) / way.LengthSquared(), 0, 1) : 0;
+            return Vector2.Distance(p, a + way * t);
         }
     }
 
@@ -466,7 +588,7 @@ public sealed class TileBuilder(EngineOptions options, TileDownloader downloader
     }
 
     public static void AddBuilding(MeshData mesh, SceneTile tile, List<Vector2[]> rings, float height, float bottom, string color, BuildingWindows windows, bool foundations = true,
-        Func<int, int, List<CoveredPiece>?>? covered = null)
+        Func<int, int, List<CoveredPiece>?>? covered = null, bool onAnother = false, bool undersides = true)
     {
         if (rings.Count == 0) return;
         float low = float.MaxValue, sum = 0;
@@ -520,6 +642,13 @@ public sealed class TileBuilder(EngineOptions options, TileDownloader downloader
                     }
                 }
                 else AddWall(a, b, foot, top, along.Length(), normal);
+                // The part below stands on ground of its own, which can be a little lower, and would leave a slit. So the
+                // wall goes on for a metre behind it, and behind any wall that is in front of this one.
+                if (onAnother)
+                {
+                    var back = Inwards(a, b) * (0.15f + (covered?.Invoke(r, i)?.Max(p => p.SetBack) ?? 0));
+                    AddWall(a + back, b + back, foot - 1, foot, along.Length(), normal, plain: true);
+                }
             }
             tess.AddContour(contour);
         }
@@ -529,7 +658,7 @@ public sealed class TileBuilder(EngineOptions options, TileDownloader downloader
         foreach (var v in tess.Vertices)
             mesh.Vertices.Add(new(At(new(v.Position.X, v.Position.Y), top), Vector3.UnitZ, default, roof));
         for (var i = 0; i < tess.ElementCount * 3; i++) mesh.Indices.Add(first + (uint)tess.Elements[i]);
-        if (bottom > 0)
+        if (bottom > 0 && undersides)
         {
             // A part above the ground is seen from below too, and the inner sides of its walls are not drawn.
             first = (uint)mesh.Vertices.Count;

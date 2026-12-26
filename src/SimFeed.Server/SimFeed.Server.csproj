@@ -8,4 +8,11 @@
   <ItemGroup>
     <ProjectReference Include="../SimFeed.Engine/SimFeed.Engine.csproj" />
   </ItemGroup>
+  <!-- The skills are copied into the docs folder, so a running server shows them at /docs/skills/. The skills/ folder stays the only source. -->
+  <Target Name="CopySkillsForDocs" BeforeTargets="PrepareForBuild">
+    <ItemGroup>
+      <_DocsSkillFile Include="$(MSBuildThisFileDirectory)../../skills/**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_DocsSkillFile)" DestinationFiles="@(_DocsSkillFile->'$(MSBuildThisFileDirectory)wwwroot/docs/skills/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

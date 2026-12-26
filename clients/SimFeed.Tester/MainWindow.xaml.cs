@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -124,6 +125,19 @@ public partial class MainWindow : Window
 
         var live = _live = _client.Connect(world.Id);
         live.Feedback += f => Dispatcher.BeginInvoke(() => { if (_live == live) Show(f); });
+        // Hundreds of entities send thousands of messages a second, so the window gets only the newest of each, all at once.
+        var moved = new ConcurrentDictionary<string, EntityFeedbackMessage>();
+        var showing = 0;
+        live.EntityFeedback += f =>
+        {
+            moved[f.Id] = f;
+            if (Interlocked.Exchange(ref showing, 1) == 0) Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                Interlocked.Exchange(ref showing, 0);   // what comes from now on is shown the next time
+                foreach (var id in moved.Keys)
+                    if (moved.TryRemove(id, out var newest) && _live == live) ShowEntity(newest);
+            });
+        };
         live.Changed += c => Dispatcher.BeginInvoke(async () => { if (_live == live) await Try(() => ChangedAsync(c)); });
         live.Error += text => Dispatcher.BeginInvoke(() => Say("The server says: " + text));
         live.ConnectedChanged += on => Dispatcher.BeginInvoke(() => Say(on ? "Connected to the world." : "The live connection was lost."));
@@ -171,10 +185,19 @@ public partial class MainWindow : Window
             if (Find(m.Id) is not { } item) continue;
             item.Camera = m.Camera;
             item.TrackedId = m.TrackedEntityId;
-            if (item.Speed != 0 || Flown(item)) continue;   // this program is the one that moves it
+            if (item.Speed != 0 || Flown(item) || JustSent(item)) continue;   // this program is the one that moves it
             item.Position = m.Coordinates;
             item.Heading = m.Orientation.Heading;
         }
+    }
+
+    /// <summary>Entities move on the map however they were moved: by a sample, by a program or by the REST API.</summary>
+    void ShowEntity(EntityFeedbackMessage feedback)
+    {
+        if (Find(feedback.Id) is not { } item) return;
+        if (item.Speed != 0 || Flown(item) || JustSent(item)) return;   // this program is the one that moves it
+        item.Position = feedback.Coordinates;
+        item.Heading = feedback.Orientation.Heading;
     }
 
     internal async Task<WorldItem> CreateAsync(string kind, double latitude, double longitude, double? height = null)
@@ -206,9 +229,13 @@ public partial class MainWindow : Window
         if (_ptz is not null) SendPtz();   // it has to be repeated for as long as the button is held
     }
 
+    /// <summary>The server's feedback runs behind, so it must not pull back what is being dragged on the map.</summary>
+    static bool JustSent(WorldItem item) => item.SentAt != 0 && Stopwatch.GetElapsedTime(item.SentAt).TotalSeconds < 0.7;
+
     void Send(WorldItem item, GeoPosition position)
     {
         item.Position = position;
+        item.SentAt = Stopwatch.GetTimestamp();
         if (_live is not { } live) return;
         _ = item.IsMount ? live.MoveMountAsync(item.Id, position, new(item.Heading)) : live.MoveEntityAsync(item.Id, position, new(item.Heading));
     }
@@ -285,9 +312,17 @@ public partial class MainWindow : Window
 
     async void Remove_Click(object sender, RoutedEventArgs e)
     {
-        if (Details.DataContext is WorldItem item)
-            await Try(() => item.IsMount ? _client!.DeleteMountAsync(_worldId, item.Id) : _client!.DeleteEntityAsync(_worldId, item.Id));
+        if (Details.DataContext is WorldItem item) await DeleteAsync(item);
     }
+
+    // The delete icon on a row of "In this world". The row's item is the button's data context.
+    async void ListRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is WorldItem item) await DeleteAsync(item);
+    }
+
+    Task DeleteAsync(WorldItem item) =>
+        Try(() => item.IsMount ? _client!.DeleteMountAsync(_worldId, item.Id) : _client!.DeleteEntityAsync(_worldId, item.Id));
 
     // ---- the video
 

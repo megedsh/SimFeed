@@ -1,43 +1,73 @@
 :root { color-scheme: light dark; --line: light-dark(#d5d9de, #3a4048); --soft: light-dark(#5b6470, #a3adb8); --accent: light-dark(#1f6feb, #79b0ff); font: 15px/1.45 system-ui, sans-serif; }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: light-dark(#fff, #16191d); color: light-dark(#1b2026, #e8ebef); }
-header { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding: .6rem 1rem; border-bottom: 1px solid var(--line); }
+header { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; padding: .5rem 1rem; border-bottom: 1px solid var(--line); }
 h1 { font-size: 1.1rem; margin: 0 .5rem 0 0; }
 h2 { font-size: .95rem; margin: 0 0 .4rem; }
 #status, .hint { color: var(--soft); font-size: .85rem; }
 #status { margin-left: auto; font-variant-numeric: tabular-nums; }
-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-#place { display: flex; flex-direction: column; border-right: 1px solid var(--line); min-height: 0; }
-.bar { padding: .5rem 1rem; }
-#map { flex: 1; min-height: 260px; }
+
+/* The map, the video and the side panel, with a bar to drag between them. */
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--map, 30%) 6px minmax(0, 1fr) 6px var(--side, 300px); grid-template-rows: minmax(0, 1fr); }
+.split { background: var(--line); touch-action: none; }
+.split[data-axis=x] { cursor: col-resize; }
+.split[data-axis=y] { cursor: row-resize; flex: none; height: 6px; }
+#place { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#map { flex: 1; }
 #map.adding canvas { cursor: crosshair; }
-#view { padding: .75rem 1rem; overflow: auto; }
-#screen { position: relative; aspect-ratio: 16 / 9; background: #0d0f12; overflow: hidden; border-radius: 4px; touch-action: none; }
-#screen video { width: 100%; height: 100%; display: block; cursor: grab; }
+#view { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: .5rem; }
+.bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .4rem; }
+.bar strong { margin-right: auto; }
+#screen { flex: 1; min-height: 0; position: relative; background: #0d0f12; overflow: hidden; border-radius: 4px; touch-action: none; user-select: none; }
+#screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; cursor: move; }
 #message { position: absolute; inset: 0; margin: 0; display: grid; place-items: center; text-align: center; padding: 1rem; color: #cfd6de; pointer-events: none; }
 #message:empty { display: none; }
 .hint { margin: .4rem 0; }
-.columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: .75rem; }
+
+aside { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#world { flex: none; height: var(--list, 25%); overflow: auto; padding: .5rem .75rem; }
+#edit { flex: 1; min-height: 0; overflow: auto; padding: .5rem .75rem; }
+#messages { flex: none; height: var(--log, 110px); overflow: auto; padding: .5rem .75rem; }
 ul { list-style: none; margin: 0; padding: 0; }
-li button { width: 100%; text-align: left; border-color: transparent; background: none; }
-li button[aria-pressed=true] { border-color: var(--accent); }
-form { display: grid; gap: .5rem; align-content: start; }
-form label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-form[hidden] { display: none; }
-input { width: 6.5rem; }
+#items li { display: flex; gap: 4px; }
+#items button { border-color: transparent; background: none; }
+#items .name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#items .name[aria-pressed=true] { border-color: var(--accent); }
+#items .delete { display: grid; place-items: center; padding: .3rem .45rem; color: var(--soft); }
+#log { font-size: .8rem; color: var(--soft); }
+
+#form, #camera, #entity, #overlays, #weather { display: flex; flex-direction: column; gap: .4rem; }
+#edit label { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+#edit label.check { justify-content: flex-start; }
+#edit label.check input { width: auto; }
+#edit input { width: 6.5rem; min-width: 0; }
+#edit input.text { width: 100%; }
+#edit input[type=range] { width: 9rem; padding: 0; }
+#edit .hint { margin: 0; }
+#pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+#pad button { padding: .2rem; font-size: .85rem; touch-action: none; user-select: none; }
+fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .3rem; }
+legend { padding: 0; margin-bottom: .2rem; }
+#paint, #paint2 { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+.swatch, #paint button, #paint2 button { min-width: 24px; height: 24px; padding: 0 .3rem; }
+.swatches { display: flex; gap: 4px; }
+
 button, select, input { font: inherit; color: inherit; background: light-dark(#fff, #20252b); border: 1px solid var(--line); border-radius: 4px; padding: .3rem .6rem; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.marker { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; background: #d03028; box-shadow: 0 0 0 1px #0006; cursor: move; }
-.marker.camera { background: #1f6feb; border-radius: 3px; }
-.marker.selected { outline: 3px solid var(--accent); outline-offset: 1px; }
-@media (max-width: 800px) {
-  body { height: auto; }
-  main { grid-template-columns: 1fr; }
-  #map { height: 45vh; flex: none; }
-  .columns { grid-template-columns: 1fr; }
-}
 
-#paint, #paint2 { display: flex; flex-wrap: wrap; gap: 4px; border: 0; padding: 0; }
-#paint[hidden], #paint2[hidden] { display: none; }
-#paint button, #paint2 button { min-width: 24px; height: 24px; }
+/* Seen from above, looking north: the body of a camera with its lens in front, and an arrow for everything else. */
+.marker { width: 22px; height: 22px; cursor: move; }
+.marker svg { display: block; overflow: visible; fill: #b22222; stroke: #fff; stroke-width: 1.5; }
+.marker.camera svg { fill: #4169e1; }
+.marker.selected svg { filter: drop-shadow(0 0 3px var(--accent)) drop-shadow(0 0 2px var(--accent)); }
+
+@media (max-width: 900px) {
+  body { height: auto; }
+  main { display: flex; flex-direction: column; }
+  .split { display: none; }
+  #map { height: 45vh; flex: none; }
+  #screen { flex: none; aspect-ratio: 16 / 9; }
+  #world, #edit, #messages { flex: none; height: auto; }
+}

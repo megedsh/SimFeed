@@ -29,6 +29,28 @@ public readonly record struct Attitude(Vector3 Forward, Vector3 Right, Vector3 U
         return (Math.Atan2(right, ahead) * 180 / Math.PI, Math.Atan2(up, Math.Sqrt(ahead * ahead + right * right)) * 180 / Math.PI);
     }
 
+    /// <summary>
+    /// The azimuth, clockwise from north, and the elevation that a view looks at. Straight up or down there is no azimuth
+    /// to see, and it is the one that the top or the bottom of the picture points to.
+    /// </summary>
+    public (double Azimuth, double Elevation) AzimuthElevation()
+    {
+        double east = Forward.X, north = Forward.Y, flat = Math.Sqrt(east * east + north * north);
+        if (flat < 1e-4) (east, north) = Forward.Z < 0 ? (Up.X, Up.Y) : (-Up.X, -Up.Y);
+        return (AngleUtils.Normalize(Math.Atan2(east, north) * 180 / Math.PI), Math.Atan2(Forward.Z, flat) * 180 / Math.PI);
+    }
+
+    /// <summary>The mount's pan and tilt towards an azimuth and elevation.</summary>
+    public (double Pan, double Tilt) PanTiltToward(double azimuth, double elevation)
+    {
+        var d = LocalFrames.Direction(azimuth, elevation);
+        double ahead = Vector3.Dot(d, Forward), right = Vector3.Dot(d, Right), up = Vector3.Dot(d, Up), flat = Math.Sqrt(ahead * ahead + right * right);
+        // Along the mount's up axis, every pan points there. The azimuth then says which way the picture is turned.
+        var turn = d;
+        if (flat < 1e-4) turn = LocalFrames.Direction(azimuth, 0);
+        return (Math.Atan2(Vector3.Dot(turn, Right), Vector3.Dot(turn, Forward)) * 180 / Math.PI, Math.Atan2(up, flat) * 180 / Math.PI);
+    }
+
     Attitude PitchUp(double degrees)
     {
         var (s, c) = SinCos(degrees);

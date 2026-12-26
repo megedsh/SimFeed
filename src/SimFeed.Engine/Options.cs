@@ -113,8 +113,23 @@ public sealed class ElevationOptions
     };
 }
 
+/// <summary>When to draw less, so that a processor without a graphics card keeps up. Auto means when there is no graphics card.</summary>
+public enum SimpleDrawing { Auto, On, Off }
+
 public sealed class RenderOptions
 {
+    /// <summary>
+    /// The simple picture has no shadows and no antialiasing, simpler clouds, coarser ground and trees, and leaves out
+    /// far buildings sooner. It is for computers without a graphics card.
+    /// </summary>
+    public SimpleDrawing Simple { get; set; } = SimpleDrawing.Auto;
+    /// <summary>What <see cref="Simple"/> turned out to mean on this computer. Known when the render thread has started.</summary>
+    public bool DrawsSimply { get; private set; }
+    public void DecideFor(bool softwareRenderer) => DrawsSimply = Simple == SimpleDrawing.On || Simple == SimpleDrawing.Auto && softwareRenderer;
+    /// <summary>The best lighting and antialiasing that this computer draws.</summary>
+    public LightingMode BestLighting => DrawsSimply && Lighting > LightingMode.Sun ? LightingMode.Sun : Lighting;
+    public int MostSamples => DrawsSimply ? 1 : Antialiasing;
+
     public LightingMode Lighting { get; set; } = LightingMode.FullShadows;
     /// <summary>Samples per pixel for smooth edges: 1, 2, 4 or 8.</summary>
     public int Antialiasing { get; set; } = 4;

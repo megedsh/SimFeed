@@ -73,16 +73,26 @@ public sealed class WorldSocket(WorldManager worlds, EngineOptions engine, Serve
     {
         using var changes = world.Collect(typeof(Pose), typeof(CameraPointing), typeof(Weather));
         foreach (var mount in world.Repo.QueryByTags(WorldSession.MountTag)) Send(mount);
+        foreach (var entity in world.Repo.QueryByTags(WorldSession.EntityTag)) SendEntity(entity);
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(Math.Max(20, options.FeedbackMilliseconds)));
         while (await timer.WaitForNextTickAsync(ct))
         {
             world.Touch();
-            foreach (var mount in changes.Pop().Updated.Select(u => u.Entity).Where(e => e.HasTag(WorldSession.MountTag))) Send(mount);
+            foreach (var changed in changes.Pop().Updated.Select(u => u.Entity))
+            {
+                if (changed.HasTag(WorldSession.MountTag)) Send(changed);
+                else if (changed.HasTag(WorldSession.EntityTag)) SendEntity(changed);
+            }
         }
 
         void Send(IEntity mount)
         {
             if (WorldSession.Feedback(mount) is { } state) outgoing.TryWrite(new FeedbackMessage { Time = DateTimeOffset.UtcNow, Mounts = [state] });
+        }
+
+        void SendEntity(IEntity entity)
+        {
+            if (WorldSession.EntityFeedback(entity) is { } state) outgoing.TryWrite(state);
         }
     }
 

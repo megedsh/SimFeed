@@ -10,3 +10,4 @@ clients/typescript/dist/
 _ReSharper.Caches/
 appsettings.Local.json
 publish/
+src/SimFeed.Server/wwwroot/docs/skills/

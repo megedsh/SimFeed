@@ -12,12 +12,12 @@ public readonly record struct SkylinePart(SceneTile Tile, int IndexCount);
 /// long after the streets around it are not, so these do not depend on the detail of the ground. How many are drawn
 /// changes smoothly with the distance, and never with a tile that comes or goes.
 /// </summary>
-sealed class Skyline(TileLoader loader)
+sealed class Skyline(TileLoader loader, bool simple)
 {
     /// <summary>Lower ones never matter from far away.</summary>
     public const float LowestBuilding = 7;
-    /// <summary>Height by distance of the smallest building that is worth drawing: one or two pixels in full HD.</summary>
-    const double SmallestAngle = 0.0009;
+    /// <summary>Height by distance of the smallest building that is worth drawing: one or two pixels in full HD, and twice that in the simple picture.</summary>
+    readonly double _smallestAngle = simple ? 0.0018 : 0.0009;
     /// <summary>Haze leaves almost nothing of a building at this share of the sight.</summary>
     const double Fades = 0.9;
     /// <summary>Metres. From high up one sees further, but only the tallest towers, and each square costs a download.</summary>
@@ -105,6 +105,6 @@ sealed class Skyline(TileLoader loader)
         }
         if (tile is null) return;
         tile.LastUsed = Stopwatch.GetTimestamp();
-        if (visible && tile.CountAbove(effective * SmallestAngle) is > 0 and var count) result.Add(new(tile, count));
+        if (visible && tile.CountAbove(effective * _smallestAngle) is > 0 and var count) result.Add(new(tile, count));
     }
 }

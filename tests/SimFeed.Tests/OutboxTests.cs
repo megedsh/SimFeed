@@ -22,6 +22,17 @@ public class OutboxTests
     }
 
     [Fact]
+    public async Task An_entity_that_moved_is_sent_newest_only_and_does_not_replace_its_events()
+    {
+        var box = new Outbox();
+        box.TryWrite(Event(WorldChange.EntityAdded, "car"));
+        for (var i = 0; i < 1000; i++) box.TryWrite(new EntityFeedbackMessage { Id = "car", Coordinates = new(9, 47, i) });
+        var read = await ReadAsync(box, 2);
+        Assert.Equal(WorldChange.EntityAdded, Assert.IsType<EventMessage>(read[0]).Change);
+        Assert.Equal(999, Assert.IsType<EntityFeedbackMessage>(read[1]).Coordinates.Altitude);
+    }
+
+    [Fact]
     public async Task A_slow_client_gets_the_newest_state_and_loses_no_event()
     {
         var box = new Outbox();

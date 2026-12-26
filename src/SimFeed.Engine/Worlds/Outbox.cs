@@ -29,6 +29,7 @@ public sealed class Outbox(int limit = 10_000)
     static (string, string?) Key(object message) => message switch
     {
         FeedbackMessage f => ("feedback", f.Mounts[0].Id),
+        EntityFeedbackMessage e => ("entity-feedback", e.Id),
         EventMessage { Change: WorldChange.EntityAdded or WorldChange.EntityRemoved } e => ("entity", e.Id),
         EventMessage { Change: WorldChange.MountAdded or WorldChange.MountRemoved } e => ("mount", e.Id),
         EventMessage => ("world", null),

@@ -83,7 +83,18 @@
                         </dock:LayoutAnchorablePane>
                         <dock:LayoutAnchorablePane>
                             <dock:LayoutAnchorable Title="In this world" CanClose="False" CanHide="False">
-                                <ListBox x:Name="ItemList" DisplayMemberPath="Name" SelectionChanged="Item_Selected" />
+                                <ListBox x:Name="ItemList" SelectionChanged="Item_Selected" HorizontalContentAlignment="Stretch" TextSearch.TextPath="Name">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Click="ListRemove_Click" ToolTip="Delete" Focusable="False" Padding="5,1" Margin="6,0,0,0" Background="Transparent" BorderThickness="0">
+                                                    <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" />
+                                                </Button>
+                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
                             </dock:LayoutAnchorable>
                         </dock:LayoutAnchorablePane>
                         <dock:LayoutAnchorablePane>

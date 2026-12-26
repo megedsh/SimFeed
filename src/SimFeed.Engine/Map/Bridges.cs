@@ -15,6 +15,8 @@ public sealed record Deck(DeckKind Kind, float Width, bool CenterLine, bool Soli
 {
     /// <summary>Which parts between two points stand on piers of their own, and do not hang on cables.</summary>
     public required bool[] Supported { get; init; }
+    /// <summary>Which parts between two points have arches under them.</summary>
+    public required bool[] Arched { get; init; }
     /// <summary>Where piers would stand on a road or on rails.</summary>
     public required IReadOnlyList<Vector2> KeepFree { get; init; }
 }
@@ -26,8 +28,12 @@ public sealed record Pylon(Vector2 At, Vector2 Along, float Depth, float Across,
     public bool IsMassive => Depth > 9;
 }
 
+/// <summary>A block in the water that holds a bridge or its cables. It is bare, and reaches up to the deck.</summary>
+public sealed record Anchorage(Vector2[] Ring, float Top);
+
 /// <summary>A cable from one place to another. Its points are close together, so that each tile can draw its own part.</summary>
-public sealed record Cable(Vector3[] Points, bool IsHanger);
+/// <summary>The radius is for the rib of an arch, which is much thicker than a cable.</summary>
+public sealed record Cable(Vector3[] Points, bool IsHanger, float Radius = 0);
 
 /// <summary>Tells the lines and rings of a map tile apart, also after the tile was read again.</summary>
 public readonly record struct ShapeId(Vector2 First, Vector2 Second, Vector2 Last, int Count)
@@ -41,6 +47,7 @@ public readonly record struct ShapeId(Vector2 First, Vector2 Second, Vector2 Las
 public sealed record BridgePlan(IReadOnlyList<Deck> Decks, IReadOnlyList<Pylon> Pylons, IReadOnlyList<Cable> Cables, IReadOnlySet<ShapeId> Raised, IReadOnlySet<ShapeId> Towers)
 {
     public static readonly BridgePlan None = new([], [], [], new HashSet<ShapeId>(), new HashSet<ShapeId>());
+    public IReadOnlyList<Anchorage> Anchorages { get; init; } = [];
 }
 
 /// <summary>
@@ -54,7 +61,7 @@ public sealed class Bridges
     const float Step = 12;
     /// <summary>Coordinates in the map are half a metre apart, and the same place can differ by one step between two tiles.</summary>
     const float Same = 1.1f;
-    const float LongestRamp = 260, LongestGap = 300, LongestPathRamp = 40;
+    const float LongestRamp = 260, LongestGap = 300, LongestPathRamp = 40, LongestCrossing = 60;
     /// <summary>How fast a deck comes down again after something that it has to be above.</summary>
     const float Gentle = 0.008f;
     /// <summary>Lower than this, a bridge looks like any other road.</summary>
@@ -219,6 +226,9 @@ public sealed class Bridges
 
     void Add(Road road, Vector2[] points, bool bridge)
     {
+        // OpenStreetMap has lines with the same place twice, which have no direction there.
+        points = [.. points.Where((p, i) => i == 0 || Vector2.Distance(p, points[i - 1]) > 0.01f)];
+        if (points.Length < 2) return;
         var line = new Line(road.Feature, road.Source, road.Own, bridge);
         line.Nodes.Add(NodeAt(points[0], true));
         var slope = SlopeOf(line.Kind, road.Feature);
@@ -378,10 +388,70 @@ public sealed class Bridges
 
     // ---- heights
 
-    /// <summary>The structure says what is known from OpenStreetMap about a bridge at a place, such as "arch".</summary>
-    public BridgePlan Solve(Func<Vector2, float> ground, Func<Vector2, string>? structure = null)
+    /// <summary>
+    /// The structure says what is known from OpenStreetMap about a bridge at a place, such as "arch". The borders are places
+    /// from 0 to 1 on the edges of the first tile, where the decks meet those of the next tile, and their heights.
+    /// </summary>
+    public BridgePlan Solve(Func<Vector2, float> ground, Func<Vector2, string>? structure = null, IEnumerable<(Vector2 At, float Height)>? borders = null)
     {
         if (_lines.Count == 0) return BridgePlan.None;
+        var (samples, pylons) = FindHeights(ground);
+        MeetBorders(borders ?? []);
+        return Describe(samples, pylons, structure);
+    }
+
+    /// <summary>
+    /// The heights on the edges of the first tile, before it meets its neighbours, at places from 0 to 1. The neighbours
+    /// know other towers and crossings, so theirs differ.
+    /// </summary>
+    public IReadOnlyList<(Vector2 At, float Height)> HeightsAtEdges(Func<Vector2, float> ground)
+    {
+        if (_lines.Count == 0) return [];
+        FindHeights(ground);
+        return [.. _nodes.Where(n => Outside(n.At) is > -0.01f and < 0.01f).Select(n => (n.At / _size, n.Height))];
+
+        float Outside(Vector2 p) => Math.Max(Math.Max(-p.X, p.X - _size), Math.Max(-p.Y, p.Y - _size));
+    }
+
+    /// <summary>Raises or lowers the decks near a border, so that they go on in the next tile without a step.</summary>
+    void MeetBorders(IEnumerable<(Vector2 At, float Height)> borders)
+    {
+        var moves = new Dictionary<int, float>();
+        foreach (var (at, height) in borders)
+        {
+            var p = at * _size;
+            var near = Around(Square(p, Same)).SelectMany(s => _nodeSquares.GetValueOrDefault(s, [])).Where(n => Vector2.Distance(_nodes[n].At, p) < Same).ToList();
+            if (near.Count == 0) continue;
+            var node = near.MinBy(n => Vector2.DistanceSquared(_nodes[n].At, p));
+            // The higher one of the two sides knows what the bridge has to be above.
+            moves[node] = Math.Max(moves.GetValueOrDefault(node, _nodes[node].Height), height);
+        }
+        foreach (var n in moves.Keys) moves[n] -= _nodes[n].Height;
+        var sums = new float[_nodes.Count];
+        var weights = new float[_nodes.Count];
+        foreach (var (start, move) in moves)
+        {
+            if (Math.Abs(move) < 0.02f) continue;
+            // At most a few percent steeper than before. The ends of the bridge stay at the ground.
+            var reach = Math.Clamp(Math.Abs(move) * 40, 100, 1000);
+            foreach (var (n, far) in Walk([(start, 0)], (length, _) => length, reach, beside: true))
+            {
+                var left = 1 - far / reach;
+                var w = 1 / (far * far + 0.01f);
+                sums[n] += w * move * left * left * (3 - 2 * left) * (_nodes[n].Pinned ? 0 : Math.Min(1, _nodes[n].ToGround / (far + 0.01f)));
+                weights[n] += w;
+            }
+        }
+        for (var i = 0; i < sums.Length; i++)
+        {
+            var n = _nodes[i];
+            if (moves.TryGetValue(i, out var exactly)) n.Height += exactly;
+            else if (weights[i] > 0) n.Height = Math.Max(n.Height + sums[i] / weights[i], Math.Min(n.Height, n.Ground + (n.OverWater ? 1 : 0)));
+        }
+    }
+
+    (Samples Samples, List<(Pylon Pylon, Vector2[] Ring, float Foot)> Pylons) FindHeights(Func<Vector2, float> ground)
+    {
         var boxes = _water.Select(Box.Of).ToList();
         foreach (var n in _nodes)
         {
@@ -406,7 +476,7 @@ public sealed class Bridges
         }
         Settle(level);
         Smooth();
-        return Describe(samples, pylons, structure);
+        return (samples, pylons);
     }
 
     /// <summary>Points of all lines, sorted into squares.</summary>
@@ -453,7 +523,9 @@ public sealed class Bridges
     Vector2 SideOf(Line line, int i)
     {
         Vector2 before = _nodes[line.Nodes[Math.Max(i - 1, 0)]].At, after = _nodes[line.Nodes[Math.Min(i + 1, line.Nodes.Count - 1)]].At;
-        var along = Vector2.Normalize(after - before);
+        // A line can go to a point and straight back.
+        if (Vector2.Distance(before, after) < 0.01f) after = _nodes[line.Nodes[i]].At;
+        var along = before == after ? Vector2.UnitX : Vector2.Normalize(after - before);
         return new(-along.Y, along.X);
     }
 
@@ -484,10 +556,14 @@ public sealed class Bridges
     /// </summary>
     void Abutments()
     {
+        var low = _buildings.Where(b => b.Height < LowestPylon).ToList();
         foreach (var line in _lines.Where(l => !l.Bridge && l.Kind != DeckKind.Steps))
-            foreach (var n in line.Nodes.Select(i => _nodes[i]))
-                foreach (var b in _buildings)
-                    if (b.Height < LowestPylon && b.Box.Contains(n.At) && Contains(b.Ring, n.At)) (n.Pinned, n.PinnedAbove) = (true, b.Height + 0.3f);
+        {
+            var box = Box.Of([.. line.Nodes.Select(i => _nodes[i].At)]);
+            foreach (var b in low.Where(b => Meet(b.Box, box)))
+                foreach (var n in line.Nodes.Select(i => _nodes[i]))
+                    if (b.Box.Contains(n.At) && Contains(b.Ring, n.At)) (n.Pinned, n.PinnedAbove) = (true, b.Height + 0.3f);
+        }
     }
 
     void Needs(List<(Pylon Pylon, Vector2[] Ring, float Foot)> pylons)
@@ -697,14 +773,17 @@ public sealed class Bridges
     // ---- towers and cables
 
     /// <summary>High and slim buildings that a bridge goes through.</summary>
+    static bool Meet(Box a, Box b) => a.Low.X <= b.High.X && a.Low.Y <= b.High.Y && a.High.X >= b.Low.X && a.High.Y >= b.Low.Y;
+
     List<(Pylon Pylon, Vector2[] Source, float Foot)> FindPylons()
     {
         var result = new List<(Pylon, Vector2[], float)>();
+        var lines = _lines.Where(l => l.Bridge && l.Kind != DeckKind.Path).Select(l => (Line: l, Box: Box.Of([.. l.Nodes.Select(i => _nodes[i].At)]))).ToList();
         foreach (var (source, ring, box, height, color) in _buildings)
         {
             if (height < LowestPylon) continue;
             if (box.Size > LargestPylon * 2.5f || Math.Abs(Area(ring)) > LargestPylon) continue;
-            foreach (var line in _lines.Where(l => l.Bridge && l.Kind != DeckKind.Path))
+            foreach (var (line, _) in lines.Where(l => Meet(l.Box, box)))
             {
                 var i = Enumerable.Range(0, line.Nodes.Count - 1).FirstOrDefault(k => Through(ring, box, _nodes[line.Nodes[k]].At, _nodes[line.Nodes[k + 1]].At), -1);
                 if (i < 0) continue;
@@ -756,7 +835,7 @@ public sealed class Bridges
         var decks = new List<Deck>();
         foreach (var line in lines)
         {
-            if (!line.Own) continue;
+            if (!line.Own || CrossesOnADeck(line, samples)) continue;
             var points = new DeckPoint[line.Nodes.Count];
             for (var i = 0; i < points.Length; i++)
             {
@@ -781,12 +860,72 @@ public sealed class Bridges
                 var middle = (points[i].At + points[i + 1].At) / 2;
                 supported[i] = !hanging.Any(h => DistanceTo(middle, h.From, h.To) < h.Half);
             }
+            var arched = new bool[points.Length - 1];
+            for (var i = 0; i < arched.Length; i++)
+                arched[i] = line.Bridge && line.Kind != DeckKind.Steps && supported[i] && structure?.Invoke((points[i].At + points[i + 1].At) / 2) == "arch";
             var thick = !line.Bridge ? 0 : supported.Contains(false) ? 2.6f : line.Kind switch { DeckKind.Path => 0.5f, _ => 1.3f };
-            decks.Add(new(line.Kind, line.Width, GroundPainter.HasCenterLine(line.Feature), !line.Bridge, thick, points) { Supported = supported, KeepFree = line.Below });
+            decks.Add(new(line.Kind, line.Width, GroundPainter.HasCenterLine(line.Feature), !line.Bridge, thick, points) { Supported = supported, Arched = arched, KeepFree = line.Below });
         }
         var own = pylons.Where(p => p.At is { X: >= 0, Y: >= 0 } && p.At.X < _size && p.At.Y < _size).ToList();
-        return new(decks, own, cables, lines.Where(l => l.Bridge).Select(l => ShapeId.Of(l.Source)).ToHashSet(),
-            found.Where(f => pylons.Any(p => p.At == f.Pylon.At)).Select(f => ShapeId.Of(f.Source)).ToHashSet());
+        var anchorages = FindAnchorages(samples, pylons);
+        var towers = found.Where(f => pylons.Any(p => p.At == f.Pylon.At)).Select(f => ShapeId.Of(f.Source)).Concat(anchorages.Select(a => ShapeId.Of(a.Source))).ToHashSet();
+        return new(decks, own, cables, lines.Where(l => l.Bridge).Select(l => ShapeId.Of(l.Source)).ToHashSet(), towers)
+        {
+            Anchorages = [.. anchorages.Where(a => a.Middle is { X: >= 0, Y: >= 0 } && a.Middle.X < _size && a.Middle.Y < _size).Select(a => new Anchorage(a.Ring, a.Top))],
+        };
+    }
+
+    /// <summary>
+    /// A short path that goes across the road or rails of a bridge, such as a way from one sidewalk to the other. As a deck of
+    /// its own it would stand across them as a wall, on their level or just above it. A footbridge that the map has on a
+    /// higher layer, with room to drive below it, is a real one.
+    /// </summary>
+    bool CrossesOnADeck(Line line, Samples samples)
+    {
+        if (line.Kind != DeckKind.Path) return false;
+        var length = 0f;
+        for (var i = 1; i < line.Nodes.Count; i++) length += Vector2.Distance(_nodes[line.Nodes[i - 1]].At, _nodes[line.Nodes[i]].At);
+        if (length > LongestCrossing) return false;
+        for (var i = 1; i < line.Nodes.Count; i++)
+        {
+            Node a = _nodes[line.Nodes[i - 1]], b = _nodes[line.Nodes[i]];
+            Vector2 middle = (a.At + b.At) / 2, along = Vector2.Normalize(b.At - a.At);
+            foreach (var (other, j) in samples.Near(middle))
+            {
+                if (!other.Bridge || other.Kind is not (DeckKind.Road or DeckKind.Rail) || j + 1 >= other.Nodes.Count) continue;
+                Node p = _nodes[other.Nodes[j]], q = _nodes[other.Nodes[j + 1]];
+                var above = (a.Height + b.Height - p.Height - q.Height) / 2;
+                if (line.Layer > other.Layer && above > 3.5f) continue;
+                if (DistanceTo(middle, p.At, q.At) < other.Width / 2 + 1 && above is > -1.5f and < 8
+                    && Math.Abs(Vector2.Dot(along, Vector2.Normalize(q.At - p.At))) < 0.5f) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// High buildings in the water with a deck over them that are not towers. The map has the large blocks that hold the
+    /// cables of a suspension bridge as buildings.
+    /// </summary>
+    List<(Vector2[] Source, Vector2[] Ring, Vector2 Middle, float Top)> FindAnchorages(Samples samples, List<Pylon> pylons)
+    {
+        var result = new List<(Vector2[], Vector2[], Vector2, float)>();
+        foreach (var (source, ring, box, height, _) in _buildings)
+        {
+            if (height < LowestPylon || pylons.Any(p => box.Contains(p.At))) continue;
+            var middle = box.Middle;
+            if (_water.Count(w => Contains(w, middle)) % 2 == 0) continue;
+            var reach = (box.High - box.Low).Length() / 2;
+            var above = new List<Node>();
+            for (var x = box.Low.X; x < box.High.X + Step; x += Step)
+                for (var y = box.Low.Y; y < box.High.Y + Step; y += Step)
+                    above.AddRange(samples.Near(new(x, y)).Where(s => s.Line.Bridge && s.Line.Kind is DeckKind.Road or DeckKind.Rail)
+                        .Select(s => _nodes[s.Line.Nodes[s.Index]]).Where(n => Vector2.Distance(n.At, middle) < reach && Contains(ring, n.At)));
+            if (above.Count == 0) continue;
+            // Up to the lowest of the decks, and into it.
+            result.Add((source, ring, middle, above.Min(n => n.Height) - 1));
+        }
+        return result;
     }
 
     /// <summary>Two lines that go on into each other share the direction of their common end, so that there is no gap.</summary>
@@ -816,6 +955,12 @@ public sealed class Bridges
                 var span = next is null ? 0 : Vector2.Distance(pylon.At, next.At);
                 var mainSpan = Math.Max(span, other is null ? 0 : Vector2.Distance(pylon.At, other.At));
                 var known = structure?.Invoke(pylon.At) ?? "";
+                if (known == "arch" && next is not null)
+                {
+                    // The deck hangs in a high arch from one tower to the other, as in Sydney. Only from one of the two towers.
+                    if (pylon.At.X < next.At.X || pylon.At.X == next.At.X && pylon.At.Y < next.At.Y) Arch(pylon, next, half);
+                    continue;
+                }
                 if (known.Length > 0 && !known.Contains("suspension") && known != "cable-stayed") continue;   // towers without cables
                 // Seen from the tower, the cables of a cable-stayed bridge are much steeper.
                 var stayed = known == "cable-stayed" || known.Length == 0 && (mainSpan == 0 || (pylon.Top - pylon.Deck) / mainSpan > 0.17f);
@@ -856,9 +1001,18 @@ public sealed class Bridges
                 }
             }
 
-            void Hang(Vector2 from, Vector2 to, Func<float, float> height)
+            void Arch(Pylon first, Pylon second, float width)
             {
-                Draw(from, to, height, false);
+                hanging.Add((first.At, second.At, width));
+                var side = new Vector2(-first.Along.Y, first.Along.X);
+                var rise = Vector2.Distance(first.At, second.At) * 0.16f + 10;
+                foreach (var offset in new[] { side * first.DeckRight, -side * first.DeckLeft })
+                    Hang(first.At + offset, second.At + offset, t => first.Deck - 10 + (second.Deck - first.Deck) * t + 4 * rise * t * (1 - t), 1.6f);
+            }
+
+            void Hang(Vector2 from, Vector2 to, Func<float, float> height, float radius = 0)
+            {
+                Draw(from, to, height, false, radius);
                 var count = (int)(Vector2.Distance(from, to) / Step);
                 for (var i = 1; i < count; i++)
                 {
@@ -869,10 +1023,10 @@ public sealed class Bridges
             }
         }
 
-        void Draw(Vector2 from, Vector2 to, Func<float, float> height, bool hanger)
+        void Draw(Vector2 from, Vector2 to, Func<float, float> height, bool hanger, float radius = 0)
         {
             var count = Math.Max(1, (int)(Vector2.Distance(from, to) / Step));
-            Emit(new([.. Enumerable.Range(0, count + 1).Select(i => new Vector3(Vector2.Lerp(from, to, (float)i / count), height((float)i / count)))], hanger));
+            Emit(new([.. Enumerable.Range(0, count + 1).Select(i => new Vector3(Vector2.Lerp(from, to, (float)i / count), height((float)i / count)))], hanger, radius));
         }
 
         void Emit(Cable cable) => cables.Add(cable);

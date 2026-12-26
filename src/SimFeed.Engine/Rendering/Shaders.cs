@@ -15,12 +15,27 @@ static class Shaders
         // The cloud above or below a point: x is how much it covers and y is how thick it is, both 0 to 1.
         vec2 cloudAt(vec3 p) {
             vec3 q = (uCloudOrigin + uCloudEast * p.x + uCloudNorth * p.y + uCloudUp * p.z) / 96000.0;
+            #ifdef SIMPLE
+            float d = textureLod(uCloudNoise, q * 8.0, 0.0).r + (textureLod(uCloudNoise, q.zxy * 48.0 + 0.71, 0.0).r - 0.5) * 0.60;
+            #else
             float d = texture(uCloudNoise, q * 8.0).r
                     + (texture(uCloudNoise, q.yzx + 0.37).r - 0.5) * 0.35
                     + (texture(uCloudNoise, q.zxy * 32.0 + 0.71).r - 0.5) * 0.50
                     + (texture(uCloudNoise, q * 128.0 + 0.19).r - 0.5) * 0.24;
+            #endif
             float edge = mix(1.55, -0.55, uCloudCover);
             return vec2(smoothstep(edge - 0.04, edge + 0.20, d), clamp((d - edge) * 1.1, 0.0, 1.0));
+        }
+
+        // How much of the sun a cloud takes away.
+        float cloudShade(vec3 p) {
+            #ifdef SIMPLE
+            vec3 q = (uCloudOrigin + uCloudEast * p.x + uCloudNorth * p.y + uCloudUp * p.z) / 96000.0;
+            float edge = mix(1.55, -0.55, uCloudCover);
+            return smoothstep(edge - 0.04, edge + 0.20, textureLod(uCloudNoise, q * 8.0, 0.0).r);
+            #else
+            return cloudAt(p).x;
+            #endif
         }
 
         // Clouds are lit from above, so from below their thick parts are dark.
@@ -56,6 +71,15 @@ static class Shaders
             vec3 color = clearSky(d);
             float t = cloudDistance(from, d);
             return t < 0.0 ? color : throughClouds(color, from + d * t, t);
+        }
+
+        // The sky in haze and in what mirrors it. The simple picture has no clouds there.
+        vec3 skyBehind(vec3 from, vec3 d) {
+            #ifdef SIMPLE
+            return clearSky(d);
+            #else
+            return skyFrom(from, d);
+            #endif
         }
         """;
 
@@ -104,6 +128,7 @@ static class Shaders
         uniform mat4 uModel, uViewProjection;
         uniform bool uInstanced, uFromCamera;
         uniform int uKind;
+        uniform vec4 uPart = vec4(-1e6, -1e6, 1e6, 1e6);
         out vec3 vPosition, vNormal;
         out vec2 vUv;
         out vec4 vColor;
@@ -130,7 +155,18 @@ static class Shaders
             // The inner sides of walls are never seen. Where buildings touch, one can stand in the same place as the outer
             // side of the next building, and would show through it. Shadows need both sides.
             bool wall = uFromCamera && uKind == 0 && aColor.a > 0.0 && abs(aNormal.z) < 0.01;
+            #ifdef SIMPLE
+            // The same, but quicker on a processor: all corners of such a wall fall together.
+            if (wall && dot(vNormal, vPosition) > 0.0) gl_Position = vec4(0.0);
+            #else
             gl_CullDistance[0] = wall ? -dot(vNormal, vPosition) : 1.0;
+            #endif
+            // While a part of a tile's ground is drawn: its west, north, east and south edge. At all other times uPart is
+            // so large that nothing is cut off, because Mesa's software renderer looks at these also when they are off.
+            gl_ClipDistance[0] = aUv.x - uPart.x;
+            gl_ClipDistance[1] = aUv.y - uPart.y;
+            gl_ClipDistance[2] = uPart.z - aUv.x;
+            gl_ClipDistance[3] = uPart.w - aUv.y;
         }
         """;
 
@@ -223,7 +259,7 @@ static class Shaders
             float s = mix(1.0, unshaded(n), uShadows) * uSunlight * (1.0 - 0.3 * uCloudCover * uCloudCover * step(vPosition.z, uCloudHeight));
             // The shadows of the clouds, where the way to the sun goes through them.
             float t = cloudDistance(vPosition, uSun);
-            if (t > 0.0 && uShadows > 0.0) s *= 1.0 - 0.75 * uShadows * cloudAt(vPosition + uSun * t).x;
+            if (t > 0.0 && uShadows > 0.0) s *= 1.0 - 0.75 * uShadows * cloudShade(vPosition + uSun * t);
             return s;
         }
 
@@ -258,14 +294,18 @@ static class Shaders
                 vec4 g = texture(uGround, vUv);
                 water = clamp((1.0 - g.a) * 2.0, 0.0, 1.0);
                 base = g.rgb / max(g.a, 0.01);
+                float rock = smoothstep(0.80, 0.62, n.z) * (1.0 - water);
+                #ifdef SIMPLE
+                base = mix(base, vec3(0.56, 0.48, 0.41), 0.65 * rock);
+                #else
                 // Fine grain, so that the ground close by is not one flat colour.
                 float big = max(floor(uTileSize / 5.0), 1.0), small = max(floor(uTileSize / 0.35), 1.0);
                 float grain = (noise(vUv * big, big) - 0.5) * 0.10 * exp(-far / 700.0) + (noise(vUv * small, small) - 0.5) * 0.12 * exp(-far / 45.0);
                 // Nothing much grows on steep ground: bare rock, in layers.
-                float rock = smoothstep(0.80, 0.62, n.z) * (1.0 - water);
                 float layers = noise(vec2(0.5, (vPosition.z + uCameraHeight) * 0.06), 4096.0);
                 base = mix(base, mix(base, vec3(0.56, 0.48, 0.41), 0.65) * (0.82 + 0.32 * layers), rock);
                 base *= 1.0 + grain * (1.0 - water);
+                #endif
                 shine = water * 0.8;
             } else if (uKind == 0 && vColor.a < 0.55) {
                 float seen, open, window = windowAt(seen, open);
@@ -274,7 +314,9 @@ static class Shaders
                 shine = window * 0.45 * (1.0 - open);
             } else if (uKind == 0 && vColor.a < 0.75) base = mix(base, vec3(0.76, 0.76, 0.75), lineAt());
             else if (uKind == 1) shine = vUv.x;
+            #ifndef SIMPLE
             else if (uKind == 2) base *= 0.72 + 0.56 * noise(vUv, 64.0);
+            #endif
 
             float haze = 1.0 - exp(-4.0 * pow(far / uSight, 2.0));
             if (uSensor != 0) {
@@ -306,13 +348,13 @@ static class Shaders
             if (shine > 0.0) {
                 vec3 r = reflect(dir, n);
                 float edge = pow(1.0 - clamp(-dot(dir, n), 0.0, 1.0), 4.0);
-                vec3 mirrored = r.z > 0.0 ? skyFrom(vPosition, r) : vec3(0.42, 0.43, 0.40);
+                vec3 mirrored = r.z > 0.0 ? skyBehind(vPosition, r) : vec3(0.42, 0.43, 0.40);
                 color = mix(color, mirrored, shine * (0.15 + 0.85 * edge));
             }
             // Clouds between the camera and the surface, as when it looks down through them.
             float cloudFar = cloudDistance(vec3(0.0), dir);
             if (cloudFar >= 0.0 && cloudFar < far) color = throughClouds(color, dir * cloudFar, cloudFar);
-            oColor = vec4(mix(color, skyFrom(vec3(0.0), vec3(dir.xy, max(dir.z, 0.0))), haze), 1.0);
+            oColor = vec4(mix(color, skyBehind(vec3(0.0), vec3(dir.xy, max(dir.z, 0.0))), haze), 1.0);
         }
         """;
 

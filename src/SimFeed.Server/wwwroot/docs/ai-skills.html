@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI skills - SimFeed API</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="docs.css">
+</head>
+<body>
+<main>
+  <nav><a href="index.html">SimFeed API</a></nav>
+  <h1>AI skills</h1>
+  <p>Three skills teach your AI coding assistant to work with SimFeed. Each is a folder with a <code>SKILL.md</code>, the open format that Claude Code, Codex, GitHub Copilot, Cursor, Gemini CLI and others read.</p>
+  <table class="plain">
+    <thead><tr><th>Skill</th><th>What your assistant can then do</th></tr></thead>
+    <tbody>
+      <tr><td><a href="skills/simfeed-run/SKILL.md">simfeed-run</a></td><td>Build, run, configure and deploy the server</td></tr>
+      <tr><td><a href="skills/simfeed-integrate/SKILL.md">simfeed-integrate</a></td><td>Connect your simulator to the API</td></tr>
+      <tr><td><a href="skills/simfeed-scenarios/SKILL.md">simfeed-scenarios</a></td><td>Write test scenarios in your language and check the results</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Install</h2>
+  <p>Copy the folders from <code>skills/</code> into the project where your assistant works, such as your simulator:</p>
+  <table class="plain">
+    <thead><tr><th>Assistant</th><th>Folder in your project</th></tr></thead>
+    <tbody>
+      <tr><td>Claude Code</td><td><code>.claude/skills/</code></td></tr>
+      <tr><td style="white-space: normal">Codex, GitHub Copilot, Cursor, Gemini CLI</td><td><code>.agents/skills/</code></td></tr>
+    </tbody>
+  </table>
+  <p>From your project's folder, with SimFeed cloned next to it:</p>
+<pre tabindex="0"><code># Windows PowerShell
+New-Item -ItemType Directory -Force .claude\skills; Copy-Item -Recurse ..\SimFeed\skills\* .claude\skills\
+
+# Linux, macOS
+mkdir -p .claude/skills &amp;&amp; cp -r ../SimFeed/skills/* .claude/skills/</code></pre>
+  <p>An assistant without skills can use them too: tell it to read the <code>SKILL.md</code> file first.</p>
+  <p>The integration and scenario skills refer to the C# and TypeScript clients in the SimFeed repository, so keep a clone where the assistant can read it.</p>
+
+  <h2>Prompt examples</h2>
+  <p>Replace the parts in <code>&lt;angle brackets&gt;</code>. The more you say about your own system, the less the assistant has to guess.</p>
+  <h3>Build, run and deploy</h3>
+<pre tabindex="0" style="white-space: pre-wrap"><code>Use the simfeed-run skill. Build SimFeed from &lt;path to the clone&gt; and run it on this computer. Show me that it uses my graphics card and that a camera over &lt;place&gt; gives video.</code></pre>
+<pre tabindex="0" style="white-space: pre-wrap"><code>Use the simfeed-run skill. Deploy SimFeed to our Linux server &lt;name&gt;, which has an NVIDIA card, as a service that starts after a reboot. Trainees connect from our local network. Ask me before anything that changes the firewall.</code></pre>
+<pre tabindex="0" style="white-space: pre-wrap"><code>Use the simfeed-run skill. The video from our SimFeed server drops to a few frames per second with four cameras. Read its log and /api/status, and tell me what limits it before you change anything.</code></pre>
+  <h3>Integrate your simulator</h3>
+<pre tabindex="0" style="white-space: pre-wrap"><code>Use the simfeed-integrate skill. Our simulator is in &lt;path&gt;, written in &lt;language&gt;. Read how it keeps positions and attitude, then propose an adapter that shows its &lt;vehicles and aircraft&gt; in SimFeed. Wait for my approval before you write it.</code></pre>
+<pre tabindex="0" style="white-space: pre-wrap"><code>Use the simfeed-integrate skill. Our simulator sends DIS entity state PDUs. Write a bridge in &lt;language&gt; that shows those entities in a SimFeed world, converting ECEF coordinates and attitude, with a test for the conversion.</code></pre>
+<pre tabindex="0" style="white-space: pre-wrap"><code>Use the simfeed-integrate skill. Add the video of a SimFeed camera to our operator screen &lt;web page or application&gt;, with a joystick for pan, tilt and zoom, and a button that tracks the clicked object.</code></pre>
+  <h3>Test with scenarios</h3>
+<pre tabindex="0" style="white-space: pre-wrap"><code>Use the simfeed-scenarios skill. Run the example against http://localhost:8080, and show me the picture and the result.</code></pre>
+<pre tabindex="0" style="white-space: pre-wrap"><code>Use the simfeed-scenarios skill. In &lt;Python&gt;, write a test: a quadcopter approaches &lt;latitude, longitude&gt; from 800 m north at 15 m/s, and a thermal camera on a 30 m mast tracks it. It fails if the camera loses the track. Save a picture every 5 seconds.</code></pre>
+<pre tabindex="0" style="white-space: pre-wrap"><code>Use the simfeed-scenarios skill. In &lt;C#&gt;, write a load test with 500 vehicles and 4 cameras, each with a viewer, for 10 minutes. Report the frame rate, dropped frames and the quality steps the server took.</code></pre>
+</main>
+</body>
+</html>

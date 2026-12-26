@@ -22,11 +22,14 @@
       <tr><td><code>pan</code></td><td>No</td><td>Degrees clockwise from the heading of the mount, -180 to 180.</td></tr>
       <tr><td><code>tilt</code></td><td>No</td><td>Degrees up from the mount. Negative looks down.</td></tr>
       <tr><td><code>fieldOfView</code></td><td>No</td><td>How wide the picture is, in degrees. Smaller zooms in.</td></tr>
+      <tr><td><code>azimuth</code></td><td>No</td><td>Where the camera looks, clockwise from true north, 0 to 360. Instead of <code>pan</code> and <code>tilt</code>, and not with them.</td></tr>
+      <tr><td><code>elevation</code></td><td>No</td><td>Where the camera looks, up from the horizon, -90 to 90. Instead of <code>tilt</code>, with <code>azimuth</code>.</td></tr>
+      <tr><td><code>hold</code></td><td>No</td><td><code>true</code> keeps the azimuth and elevation while the mount turns, like a stabilized camera. <code>false</code> lets the camera turn with the mount again. Holding ends with a new pan or tilt, with tracking, or with <code>false</code>.</td></tr>
       <tr><td><code>sensor</code></td><td>No</td><td><code>visible</code>, or a thermal picture: <code>whiteHot</code> or <code>blackHot</code>.</td></tr>
       <tr><td><code>weather</code></td><td>No</td><td>The clouds, sun and shadows that this camera sees. See below.</td></tr>
     </tbody>
   </table>
-  <p>A value outside the limits of the mount becomes the closest one that is allowed. A new pan or tilt ends the <a href="track.html">tracking</a> of an entity.</p>
+  <p>A value outside the limits of the mount becomes the closest one that is allowed. A new pan or tilt ends the <a href="track.html">tracking</a> of an entity. Send either <code>pan</code> and <code>tilt</code>, or <code>azimuth</code> and <code>elevation</code>, never both pairs in one request, or the answer is <code>400</code>.</p>
 
   <h2>Fields of <code>weather</code></h2>
   <p>None is mandatory. Every camera has its own weather.</p>

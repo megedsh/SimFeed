@@ -21,9 +21,11 @@ public sealed record Motion(LtpVelocity? Velocity);
 
 /// <summary>
 /// Tracked is the entity that the camera keeps in the middle. It is in here so that one update decides between the
-/// tracking and somebody who turns the camera at the same moment.
+/// tracking and somebody who turns the camera at the same moment. Held is the azimuth and elevation that the camera keeps
+/// when the mount turns. Pan and tilt then follow from it and the mount's orientation.
 /// </summary>
-public sealed record CameraPointing(double Pan, double Tilt, double FieldOfView, CameraSensor Sensor = CameraSensor.Visible, string? Tracked = null);
+public sealed record CameraPointing(double Pan, double Tilt, double FieldOfView, CameraSensor Sensor = CameraSensor.Visible, string? Tracked = null,
+    (double Azimuth, double Elevation)? Held = null);
 
 /// <summary>A camera that has tracked something has this for good. While its video is drawn, the video aims it, and otherwise the world does.</summary>
 public sealed record Aimed(long DrawnAt);

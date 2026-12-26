@@ -18,6 +18,8 @@ public sealed class BridgeBuilder(MeshData mesh, SceneTile tile, MapArea area, B
     const float BetweenPiers = 36, FreeRoad = 7;
     /// <summary>The way along which a deck comes from the ground that is drawn to its own height.</summary>
     const float Landing = 30;
+    /// <summary>About how many metres one arch spans.</summary>
+    const float ArchSpan = 32;
 
     readonly float _metres = (float)area.Tile.GroundSize;
     /// <summary>Close enough to a camera to see railings, and the hangers of a cable.</summary>
@@ -42,6 +44,7 @@ public sealed class BridgeBuilder(MeshData mesh, SceneTile tile, MapArea area, B
     {
         for (var i = 0; i < plan.Decks.Count; i++) AddDeck(plan.Decks[i], i);
         foreach (var p in plan.Pylons) AddPylon(p);
+        foreach (var a in plan.Anchorages) AddAnchorage(a);
         foreach (var c in plan.Cables) AddCable(c);
     }
 
@@ -54,6 +57,7 @@ public sealed class BridgeBuilder(MeshData mesh, SceneTile tile, MapArea area, B
             yield return (deck.Points.Max(p => p.Height - Ground(p.At)) * (deck.Kind == DeckKind.Path ? 0.4f : 0.7f), () => AddDeck(deck, index));
         }
         foreach (var p in plan.Pylons) yield return (p.Top - Ground(p.At), () => AddPylon(p));
+        foreach (var a in plan.Anchorages) yield return (a.Top - Ground(a.Ring[0]), () => AddAnchorage(a));
         foreach (var c in plan.Cables) if (!c.IsHanger) yield return (plan.Pylons.Count == 0 ? 30 : plan.Pylons.Max(p => p.Top - p.Deck) * 0.6f, () => AddCable(c));
     }
 
@@ -75,11 +79,18 @@ public sealed class BridgeBuilder(MeshData mesh, SceneTile tile, MapArea area, B
         var road = Vertex.Rgb(paint.Red, paint.Green, paint.Blue);
         if (deck.CenterLine) road = road & 0x00FFFFFF | MarkedRoad << 24;
         var along = 0f;
+        // The first part of the row of arches that are being drawn, and where it starts and ends along the deck.
+        var (from, to, last) = (0f, 0f, -1);
         for (var i = 0; i + 1 < deck.Points.Length; i++)
         {
             DeckPoint a = deck.Points[i], b = deck.Points[i + 1];
             var length = Vector2.Distance(a.At, b.At);
             along += length;
+            if (deck.Arched[i] && i > last)
+            {
+                (from, to) = (along - length, along);
+                for (last = i; last + 1 < deck.Arched.Length && deck.Arched[last + 1]; last++) to += Vector2.Distance(deck.Points[last + 1].At, deck.Points[last + 2].At);
+            }
             Vector2 low = Vector2.Min(InTile(a.At), InTile(b.At)), high = Vector2.Max(InTile(a.At), InTile(b.At));
             var reach = 12 / (float)tile.Key.GroundSize;
             if (low.X > 1 + reach || low.Y > 1 + reach || high.X < -reach || high.Y < -reach) continue;
@@ -89,7 +100,8 @@ public sealed class BridgeBuilder(MeshData mesh, SceneTile tile, MapArea area, B
             // A ramp that is not raised is the road in the picture of the ground.
             if (deck.Solid && deck.Kind != DeckKind.Steps && a.Height - Ground(a.At) < 0.15f && b.Height - Ground(b.At) < 0.15f) continue;
             AddPart(deck, a, b, along - length, along, road, lift);
-            if (!deck.Solid && deck.Supported[i]) AddPier(deck, a, b);
+            if (deck.Arched[i]) AddArches(deck, a, b, along - length - from, length, to - from);
+            else if (!deck.Solid && deck.Supported[i]) AddPier(deck, a, b);
         }
     }
 
@@ -148,8 +160,14 @@ public sealed class BridgeBuilder(MeshData mesh, SceneTile tile, MapArea area, B
         float from = Vector2.Dot(a.At, row), to = Vector2.Dot(b.At, row);
         if (MathF.Floor(from) == MathF.Floor(to)) return;
         var t = Math.Clamp((MathF.Max(MathF.Floor(from), MathF.Floor(to)) - from) / (to - from), 0, 1);
+        Pier(deck, a, b, t, Height(a, a.At) + (Height(b, b.At) - Height(a, a.At)) * t - deck.Thickness);
+    }
+
+    /// <summary>A pier under the place that is the part t of the way from a to b.</summary>
+    void Pier(Deck deck, in DeckPoint a, in DeckPoint b, float t, float high)
+    {
         Vector2 at = Vector2.Lerp(a.At, b.At, t), side = Vector2.Normalize(Vector2.Lerp(a.Side, b.Side, t));
-        float high = Height(a, a.At) + (Height(b, b.At) - Height(a, a.At)) * t - deck.Thickness, low = Ground(at);
+        var low = Ground(at);
         if (high - low < 1.5f || deck.KeepFree.Any(p => Vector2.Distance(p, at) < FreeRoad)) return;
         float left = a.Left + (b.Left - a.Left) * t, right = a.Right + (b.Right - a.Right) * t;
         var center = at + side * (right - left) / 2;
@@ -157,6 +175,42 @@ public sealed class BridgeBuilder(MeshData mesh, SceneTile tile, MapArea area, B
         if (half < 0.3f) return;
         var thick = deck.Kind == DeckKind.Path ? 0.35f : Math.Clamp((high - low) * 0.05f, 0.7f, 2.5f);
         Box(center, new(side.Y, -side.X), -thick, thick, -half, half, low - 1, high, Concrete);
+    }
+
+    /// <summary>
+    /// The walls and vaults of equal arches along a stretch of deck, and the piers that they stand on. The part from a to b
+    /// starts so many metres into the stretch.
+    /// </summary>
+    void AddArches(Deck deck, DeckPoint a, DeckPoint b, float start, float length, float stretch)
+    {
+        var span = stretch / Math.Max(1, MathF.Round(stretch / ArchSpan));
+        var pieces = Math.Max(1, (int)(length / 3));
+        float highA = Height(a, a.At) - deck.Thickness, highB = Height(b, b.At) - deck.Thickness;
+        // How deep an arch can be at a place on the deck.
+        float Rise(float t) => Math.Clamp((highA + (highB - highA) * t - Ground(Vector2.Lerp(a.At, b.At, t))) * 0.75f, 0, Math.Min(9, span * 0.35f));
+        (Vector2 Left, Vector2 Right, float High, float Low) At2(float t)
+        {
+            var (at, side) = (Vector2.Lerp(a.At, b.At, t), Vector2.Lerp(a.Side, b.Side, t));
+            var u = (start + length * t) / span % 1 * 2 - 1;
+            var high = highA + (highB - highA) * t;
+            return (at - side * (a.Left + (b.Left - a.Left) * t), at + side * (a.Right + (b.Right - a.Right) * t), high, high - Rise(t) * (1 - MathF.Sqrt(Math.Max(0, 1 - u * u))));
+        }
+
+        var out2 = new Vector3(a.Side.X, -a.Side.Y, 0);
+        var p = At2(0);
+        for (var i = 1; i <= pieces; i++)
+        {
+            var q = At2((float)i / pieces);
+            Quad(At(p.Left, p.Low), At(q.Left, q.Low), At(q.Left, q.High), At(p.Left, p.High), -out2, Concrete);
+            Quad(At(p.Right, p.Low), At(q.Right, q.Low), At(q.Right, q.High), At(p.Right, p.High), out2, Concrete);
+            Quad(At(p.Left, p.Low), At(p.Right, p.Low), At(q.Right, q.Low), At(q.Left, q.Low), -Vector3.UnitZ, Dark);
+            p = q;
+        }
+        for (var k = MathF.Ceiling(start / span); k * span < start + length; k++)
+        {
+            var t = (k * span - start) / length;
+            Pier(deck, a, b, t, highA + (highB - highA) * t - Rise(t));
+        }
     }
 
     /// <summary>An upright block, turned to the direction of the bridge.</summary>
@@ -207,6 +261,28 @@ public sealed class BridgeBuilder(MeshData mesh, SceneTile tile, MapArea area, B
         Extrude(p, [new(left, foot), new(right, foot), new(right, p.Top), new(left, p.Top)], holes, wall);
     }
 
+    void AddAnchorage(Anchorage anchorage)
+    {
+        var ring = anchorage.Ring;
+        var middle = ring.Aggregate(Vector2.Zero, (sum, p) => sum + p) / ring.Length;
+        if (!Owns(middle)) return;
+        var foot = Ground(middle) - 2;
+        var tess = new Tess();
+        tess.AddContour(Array.ConvertAll(ring, q => new ContourVertex { Position = new() { X = q.X, Y = q.Y } }));
+        tess.Tessellate(WindingRule.EvenOdd);
+        var first = (uint)mesh.Vertices.Count;
+        foreach (var v in tess.Vertices) mesh.Vertices.Add(new(At(new(v.Position.X, v.Position.Y), anchorage.Top), Vector3.UnitZ, default, Concrete));
+        for (var i = 0; i < tess.ElementCount * 3; i++) mesh.Indices.Add(first + (uint)tess.Elements[i]);
+        for (var i = 0; i < ring.Length; i++)
+        {
+            Vector2 p = ring[i], q = ring[(i + 1) % ring.Length];
+            if (p == q) continue;
+            var out2 = Vector2.Normalize(new Vector2(-(q - p).Y, (q - p).X));
+            if (Vector2.Dot(out2, (p + q) / 2 - middle) < 0) out2 = -out2;
+            Quad(At(p, foot), At(q, foot), At(q, anchorage.Top), At(p, anchorage.Top), new(out2.X, -out2.Y, 0), Concrete);
+        }
+    }
+
     /// <summary>A shape that is seen when looking along the bridge, X across and Y up, as thick as the tower. Holes may go below it.</summary>
     void Extrude(Pylon p, Vector2[] outline, List<Vector2[]> holes, uint color)
     {
@@ -241,11 +317,13 @@ public sealed class BridgeBuilder(MeshData mesh, SceneTile tile, MapArea area, B
     public void AddCable(Cable cable)
     {
         if (cable.IsHanger && !_near) return;
-        var half = (cable.IsHanger ? 0.09f : 0.3f) * _widen;
+        var half = cable.Radius > 0 ? cable.Radius : (cable.IsHanger ? 0.09f : 0.3f) * _widen;
         for (var i = 0; i + 1 < cable.Points.Length; i++)
         {
             Vector3 a = cable.Points[i], b = cable.Points[i + 1];
-            if (!Owns(new((a.X + b.X) / 2, (a.Y + b.Y) / 2))) continue;
+            // A neighbour's plan may see only one of two towers, so each map tile draws the cables inside itself only.
+            var middle = new Vector2((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+            if (middle.X < 0 || middle.Y < 0 || middle.X >= _metres || middle.Y >= _metres || !Owns(middle)) continue;
             Vector3 from = At(new(a.X, a.Y), a.Z), to = At(new(b.X, b.Y), b.Z);
             var along = Vector3.Normalize(to - from);
             var one = Vector3.Normalize(Vector3.Cross(along, MathF.Abs(along.Z) > 0.9f ? Vector3.UnitX : Vector3.UnitZ));

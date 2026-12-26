@@ -53,6 +53,8 @@ export class WorldConnection {
                 this.closed = true; // there is nothing to connect to again
             if (message.type === 'feedback')
                 this.emit('feedback', message);
+            else if (message.type === 'entity-feedback')
+                this.emit('entityFeedback', message);
             else if (message.type === 'event')
                 this.emit('event', message);
             else if (message.type === 'error')

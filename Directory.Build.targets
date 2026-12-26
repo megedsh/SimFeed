@@ -1,16 +1,4 @@
 <Project>
-  <!--
-    SharpWebRTC and SharpSRTP have a .NET 10 build and a .NET Standard 2.0 build. On .NET 8 the second one is used, and it
-    only works with the .NET Standard build of BouncyCastle. NuGet would pick BouncyCastle's .NET 6 build, whose interfaces
-    have more methods, and WebRTC would fail with a TypeLoadException. This is not needed from .NET 10 on.
-  -->
-  <ItemGroup Condition="'$(RunsEngine)' == 'true' And '$(TargetFramework)' == 'net8.0'">
-    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" ExcludeAssets="compile;runtime" GeneratePathProperty="true" />
-    <Reference Include="BouncyCastle.Cryptography">
-      <HintPath>$(PkgBouncyCastle_Cryptography)/lib/netstandard2.0/BouncyCastle.Cryptography.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-
   <!-- The debug symbols of SkiaSharp's native library are 290 MB and are not needed to run. -->
   <Target Name="LeaveOutNativeSymbols" AfterTargets="ResolvePackageAssets">
     <ItemGroup>

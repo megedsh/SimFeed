@@ -1,8 +1,10 @@
-import type { EnuVector, EventMessage, ErrorMessage, FeedbackMessage, GeoPosition, Orientation, PtzMessage, TelemetryMessage } from './contracts.js';
+import type { EnuVector, EntityFeedbackMessage, EventMessage, ErrorMessage, FeedbackMessage, GeoPosition, Orientation, PtzMessage, TelemetryMessage } from './contracts.js';
 
 export interface WorldConnectionEvents {
   /** Mounts and cameras that changed. After every (re)connection, the first one has them all. */
   feedback: FeedbackMessage;
+  /** An entity that moved or turned, however it was moved. The newest of each entity comes last. */
+  entityFeedback: EntityFeedbackMessage;
   /** Something was added to the world or removed from it. */
   event: EventMessage;
   /** The server could not use a message. */
@@ -41,7 +43,7 @@ export class WorldConnection {
 
   moveEntity(id: string, coordinates: GeoPosition, orientation?: Orientation, velocityEnu?: EnuVector) { return this.sendTelemetry({ entities: [{ id, coordinates, orientation, velocityEnu }] }); }
   moveMount(id: string, coordinates: GeoPosition, orientation?: Orientation) { return this.sendTelemetry({ mounts: [{ id, coordinates, orientation }] }); }
-  pointCamera(mountId: string, camera: { pan?: number; tilt?: number; fieldOfView?: number }) { return this.sendTelemetry({ cameras: [{ mountId, ...camera }] }); }
+  pointCamera(mountId: string, camera: { pan?: number; tilt?: number; azimuth?: number; elevation?: number; hold?: boolean; fieldOfView?: number }) { return this.sendTelemetry({ cameras: [{ mountId, ...camera }] }); }
 
   close() {
     this.closed = true;
@@ -64,9 +66,10 @@ export class WorldConnection {
       this.emit('connected', true);
     };
     socket.onmessage = e => {
-      const message = JSON.parse(e.data as string) as FeedbackMessage | EventMessage | ErrorMessage;
+      const message = JSON.parse(e.data as string) as FeedbackMessage | EntityFeedbackMessage | EventMessage | ErrorMessage;
       if (message.type === 'event' && message.change === 'worldRemoved') this.closed = true; // there is nothing to connect to again
       if (message.type === 'feedback') this.emit('feedback', message);
+      else if (message.type === 'entity-feedback') this.emit('entityFeedback', message);
       else if (message.type === 'event') this.emit('event', message);
       else if (message.type === 'error') this.emit('error', message);
     };

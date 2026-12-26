@@ -23,6 +23,8 @@ namespace SimFeed.Client
 
         /// <summary>Mounts and cameras that changed. After every (re)connection, the first one has them all.</summary>
         public event Action<FeedbackMessage>? Feedback;
+        /// <summary>An entity that moved or turned, however it was moved. The newest of each entity comes last.</summary>
+        public event Action<EntityFeedbackMessage>? EntityFeedback;
         /// <summary>Something was added to the world or removed from it.</summary>
         public event Action<EventMessage>? Changed;
         /// <summary>The server could not use a message, or one of your handlers of the other events failed.</summary>
@@ -54,6 +56,13 @@ namespace SimFeed.Client
 
         public Task<bool> PointCameraAsync(string mountId, double? pan = null, double? tilt = null, double? fieldOfView = null, CancellationToken ct = default) =>
             SendJsonAsync(new TelemetryMessage { Cameras = new[] { new CameraTelemetry { MountId = mountId, Pan = pan, Tilt = tilt, FieldOfView = fieldOfView } } }, ct);
+
+        /// <summary>
+        /// Turns a camera to an azimuth, clockwise from north, and an elevation above the horizon. With hold true it stays
+        /// there when the mount turns, until hold false.
+        /// </summary>
+        public Task<bool> AimCameraAsync(string mountId, double? azimuth = null, double? elevation = null, bool? hold = null, double? fieldOfView = null, CancellationToken ct = default) =>
+            SendJsonAsync(new TelemetryMessage { Cameras = new[] { new CameraTelemetry { MountId = mountId, Azimuth = azimuth, Elevation = elevation, Hold = hold, FieldOfView = fieldOfView } } }, ct);
 
         async Task<bool> SendJsonAsync<T>(T message, CancellationToken ct)
         {
@@ -121,6 +130,7 @@ namespace SimFeed.Client
             switch (doc.RootElement.GetProperty("type").GetString())
             {
                 case FeedbackMessage.TypeName: Raise(Feedback, doc.RootElement.Deserialize<FeedbackMessage>(SimFeedJson.Options)!); break;
+                case EntityFeedbackMessage.TypeName: Raise(EntityFeedback, doc.RootElement.Deserialize<EntityFeedbackMessage>(SimFeedJson.Options)!); break;
                 case EventMessage.TypeName:
                     var change = doc.RootElement.Deserialize<EventMessage>(SimFeedJson.Options)!;
                     if (change.Change == WorldChange.WorldRemoved) _stop.Cancel();   // there is nothing to connect to again
