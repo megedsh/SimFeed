@@ -2,17 +2,24 @@
 
 **Live camera video of the real world, for your simulator or training system.**
 
-Your software moves things, and SimFeed streams what the cameras see, anywhere on Earth.
+SimFeed is a **server, written in C# on .NET**. Your software, in any language, moves things through its HTTP and WebSocket
+API, and the server streams what the cameras see, anywhere on Earth. The C# and TypeScript clients are only samples.
 
 **[API documentation](https://megedsh.github.io/SimFeed/)** · [Guide](docs/guide.md)
 
-![A camera on a racing drone, with a flight HUD](docs/images/flight.gif)
+## Static cams
 
-| Surveillance, thermal and tracking | Scenario playback |
+| Singapore Static camera | Munich Airport static camera |
 | --- | --- |
 | ![A thermal camera tracking a drone](docs/images/surveillance.gif) | ![Aircraft at Munich airport](docs/images/airport.gif) |
 | **Boats, drones, birds and people** | **Weather and sun** |
 | ![A boat, drones and birds on Lake Zurich](docs/images/sea-and-air.gif) | ![Lower Manhattan, from clear sky to clouds](docs/images/weather.gif) |
+
+## Moving cams
+
+**Drone race, with a flight HUD**
+
+![A camera on a racing drone, with a flight HUD](docs/images/flight.gif)
 
 **Camera following drone**
 
@@ -20,7 +27,7 @@ Your software moves things, and SimFeed streams what the cameras see, anywhere o
 
 ## How it fits
 
-![The camera operator controls your simulator, which sends PTZ, entities and world to SimFeed, and SimFeed sends video back to the operator](docs/images/how-it-fits.svg)
+![The camera operator controls your simulator, which sends PTZ, entities and world to the SimFeed server, written in C# on .NET, and the server sends video back to the operator](docs/images/how-it-fits.svg)
 
 ## Features
 
@@ -33,9 +40,9 @@ Your software moves things, and SimFeed streams what the cameras see, anywhere o
 - [Weather, sun and shadows](https://megedsh.github.io/SimFeed/point-camera.html) for each camera.
 - [Labels and boxes](https://megedsh.github.io/SimFeed/entity-overlays.html) and a [flight HUD](https://megedsh.github.io/SimFeed/camera-overlays.html) in the video.
 - [Runs without a graphics card](docs/guide.md#without-a-graphics-card) on Linux, with scaled-down graphics.
-- [C# and TypeScript clients](docs/guide.md#use-it).
+- An HTTP and WebSocket API for any language, with [sample clients in C# and TypeScript](docs/guide.md#use-it).
 
-## Run it
+## Run the server
 
 With the .NET 10 SDK, OpenGL 4.5 and ffmpeg ([details](docs/guide.md#run-it)):
 
@@ -46,7 +53,7 @@ dotnet run -c Release --project src/SimFeed.Server
 ## Documentation
 
 - **[API documentation](https://megedsh.github.io/SimFeed/)**: every message, its fields, and pictures of what it changes. A running server has it too, at <http://localhost:8080/docs/>.
-- [Guide](docs/guide.md): setup, the C# and TypeScript clients, and running without a graphics card.
+- [Guide](docs/guide.md): setup, the sample clients in C# and TypeScript, and running without a graphics card.
 
 ## AI skills
 
