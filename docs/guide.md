@@ -49,7 +49,7 @@ To save pictures from a running stream, use `tools/grab-frames.ps1` or `tools/gr
 
 Your AI coding assistant can help you run SimFeed, connect your simulator and test it: see [AI skills](ai-skills.md).
 
-The server has the documentation of the API at <http://localhost:8080/docs/>: every message, its fields, and pictures of what it changes.
+The server has the documentation of the API at <http://localhost:8080/docs/>, and the same on the web at <https://megedsh.github.io/SimFeed/>: every message, its fields, and pictures of what it changes.
 
 C# (`src/SimFeed.Client`, .NET Framework 4.7.2 and later):
 
@@ -319,6 +319,7 @@ All are under `SimFeed`.
 | `Elevation:DtedDirectory` | A folder of DTED level 0, 1 or 2 files. They are used where they exist and blend into the open data elsewhere |
 | `Elevation:RemoveBuildings` | Most elevation data includes the buildings. This estimates the ground below them. Turn it off for data that is bare ground already |
 | `Render:Simple` | `Auto`, `On` or `Off`: a simpler picture for a server without a graphics card. See below |
+| `Render:SimpleLevel` | `Detailed`, `Boxes`, `LargeBoxes` or `Ground`: the best level of that picture |
 | `Render:Lighting` | `Flat`, `Sun`, `EntityShadows` or `FullShadows`, from fast to slow |
 | `Render:Antialiasing`, `Detail`, `SceneMemoryMb` | Quality and graphics memory |
 | `Render:KeepSceneSeconds` | How long the map stays in memory after the last viewer left (120) |
@@ -361,14 +362,33 @@ The built-in source is Sentinel-2 cloudless 2016. To use another one, such as yo
 ### Without a graphics card
 
 On Linux, Mesa's software renderer (`libegl1` and `libgl1-mesa-dri`) draws on the processor. SimFeed notices that, and draws a
-simpler picture: no shadows of buildings and entities, no antialiasing, simpler clouds, coarser ground, trees and far
-buildings, and no small buildings far away. `Lighting` above `Sun` and `Antialiasing` have no effect then. `Render:Simple`
-`Off` keeps the full picture, which takes about ten times as long, and `On` shows the simple one on a graphics card.
+simpler picture without shadows and antialiasing. It has four levels. Under load the server goes to a faster one by itself,
+then to a less sharp picture, and halves the frame rate only at the very end. All cameras have the same level.
 
-Ask for the `low` quality, or make it `Video:Default`: full HD is too much. Four cores of a 2.3 GHz server draw one camera at
-640×360 and 15 fps. Over a city like Manhattan the picture then gets less sharp to keep that rate, and while a new place
-loads, the video can be slower for some seconds. On Windows, there is no
-software renderer with OpenGL 4.5.
+![The four levels over Munich](images/cpu-levels.jpg)
+
+| `Render:SimpleLevel` | What the picture has | One frame at 640×360 | At 1280×720 |
+| --- | --- | --- | --- |
+| `Detailed` | Everything, with coarser ground, trees, clouds and far buildings | 39 to 55 ms | 88 to 103 ms |
+| `Boxes` | Buildings as plain boxes. No trees, clouds, windows or reflections | 8 to 23 ms | 26 to 43 ms |
+| `LargeBoxes` | Only the boxes that are large in the picture | 7 to 16 ms | 21 to 32 ms |
+| `Ground` | The ground, the roads and the entities | 6 to 8 ms | 20 ms |
+
+`Render:SimpleLevel` is the best level that is used. Set it to `Boxes` for a picture that changes less. `Lighting` above `Sun`
+and `Antialiasing` have no effect. `Render:Simple` `Off` keeps the full picture, which takes more than ten times as long as
+`Detailed`, and `On` shows the simple one on a graphics card.
+
+Live video at 25 fps on four cores of a 2.3 GHz server, encoding included, after the place has loaded:
+
+| Cameras | Munich or mountains | Manhattan |
+| --- | --- | --- |
+| 1 at 1280×720 | 25 fps, `Boxes` | 25 fps, `LargeBoxes` |
+| 1 at 1920×1080 | 25 fps, `Ground` at half sharpness (Munich) | 24 to 25 fps, `Ground`, less sharp |
+| 4 at 640×360 | 24 to 25 fps, `Boxes` in the mountains, `LargeBoxes` in Munich | about 21 fps, `Ground` |
+| 2 at 1280×720 | 24 to 25 fps, `Ground` (Munich) | 16 to 20 fps, `Ground` |
+
+While a new place loads, the video can be slower for some seconds. Full HD at 30 fps, the usual `Video:Default`, is a lot for a
+processor, so choose a smaller one. On Windows, there is no software renderer with OpenGL 4.5.
 
 ### Tile sources
 

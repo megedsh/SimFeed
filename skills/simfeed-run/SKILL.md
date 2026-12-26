@@ -47,8 +47,9 @@ Then check that it works, not only that it started:
 ### Without a graphics card
 
 This works on Linux only, with Mesa (`libegl1`, `libgl1-mesa-dri`). SimFeed then draws a simpler picture by itself
-(`Render:Simple` is `Auto`). Ask for `"quality": "low"` or make it `Video:Default`, and expect about one camera at
-640x360 and 15 fps from four server cores. Windows has no software renderer with OpenGL 4.5.
+(`Render:Simple` is `Auto`), and leaves out more under load, down to no trees and buildings. `Render:SimpleLevel` sets the
+best level. Four server cores hold 25 fps with one camera at 1280x720, or about four at 640x360. Set `Video:Default` to
+such a size. `docs/guide.md` has the levels and numbers. Windows has no software renderer with OpenGL 4.5.
 
 ## Settings
 

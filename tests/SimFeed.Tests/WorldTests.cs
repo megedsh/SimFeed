@@ -373,6 +373,24 @@ public class WorldTests
     }
 
     [Fact]
+    public void On_a_processor_trees_and_buildings_go_before_sharpness_and_frame_rate()
+    {
+        var o = new EngineOptions();
+        o.Render.DecideFor(true);
+        var g = new LoadGovernor(o);
+        var seen = new List<LoadGovernor.Quality> { g.Current };
+        for (var i = 0; i < 60; i++) if (g.Report(1)) seen.Add(g.Current);
+        Assert.Equal([(SimpleLevel.Detailed, 1, 1), (SimpleLevel.Boxes, 1, 1), (SimpleLevel.LargeBoxes, 1, 1), (SimpleLevel.LargeBoxes, 0.75, 1),
+            (SimpleLevel.Ground, 0.75, 1), (SimpleLevel.Ground, 0.5, 1), (SimpleLevel.Ground, 0.5, 0.5)], seen.Select(q => (q.Level, q.Scale, q.FrameRate)));
+
+        o.Render.SimpleLevel = SimpleLevel.Ground;
+        Assert.Equal((SimpleLevel.Ground, 1.0), (new LoadGovernor(o).Current.Level, new LoadGovernor(o).Current.Scale));
+        o.Render.DecideFor(false);
+        for (var i = 0; i < 60; i++) (g = new LoadGovernor(o)).Report(1);
+        Assert.Equal(LightingMode.FullShadows, g.Current.Lighting);
+    }
+
+    [Fact]
     public void On_a_processor_a_quality_step_that_does_not_fit_is_tried_less_and_less()
     {
         var o = new EngineOptions();
@@ -380,13 +398,27 @@ public class WorldTests
         var g = new LoadGovernor(o);
         int changes = 0, late = 0;
         for (var i = 0; i < 600; i++)
-            if (g.Report(g.Step == 0 ? 1 : 0.6))
+            if (g.Report(g.Step == 0 ? 1 : 0.2))
             {
                 changes++;
                 if (i >= 300) late++;
             }
         Assert.InRange(changes, 6, 20);
         Assert.InRange(late, 1, 6);
+    }
+
+    [Fact]
+    public void On_a_processor_the_frame_rate_stays_halved_while_all_frames_do_not_fit()
+    {
+        var o = new EngineOptions();
+        o.Render.DecideFor(true);
+        var g = new LoadGovernor(o);
+        for (var i = 0; i < 60; i++) g.Report(1);
+        var changes = 0;
+        for (var i = 0; i < 120; i++) if (g.Report(1.1 * g.Current.FrameRate)) changes++;
+        Assert.Equal((0, 0.5), (changes, g.Current.FrameRate));
+        for (var i = 0; i < 4; i++) g.Report(0.7 * g.Current.FrameRate);
+        Assert.Equal(1, g.Current.FrameRate);
     }
 
     [Fact]

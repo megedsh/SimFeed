@@ -116,6 +116,19 @@ public sealed class ElevationOptions
 /// <summary>When to draw less, so that a processor without a graphics card keeps up. Auto means when there is no graphics card.</summary>
 public enum SimpleDrawing { Auto, On, Off }
 
+/// <summary>How much the simple picture leaves out, from the best looking to the fastest.</summary>
+public enum SimpleLevel
+{
+    /// <summary>Everything, but coarser.</summary>
+    Detailed,
+    /// <summary>Buildings are plain boxes, and there are no trees, clouds, windows or reflections.</summary>
+    Boxes,
+    /// <summary>Only the boxes that are large in the picture.</summary>
+    LargeBoxes,
+    /// <summary>The ground and the entities.</summary>
+    Ground,
+}
+
 public sealed class RenderOptions
 {
     /// <summary>
@@ -123,6 +136,8 @@ public sealed class RenderOptions
     /// far buildings sooner. It is for computers without a graphics card.
     /// </summary>
     public SimpleDrawing Simple { get; set; } = SimpleDrawing.Auto;
+    /// <summary>The best level of the simple picture. Under load, the server goes on to the faster ones by itself.</summary>
+    public SimpleLevel SimpleLevel { get; set; } = SimpleLevel.Detailed;
     /// <summary>What <see cref="Simple"/> turned out to mean on this computer. Known when the render thread has started.</summary>
     public bool DrawsSimply { get; private set; }
     public void DecideFor(bool softwareRenderer) => DrawsSimply = Simple == SimpleDrawing.On || Simple == SimpleDrawing.Auto && softwareRenderer;

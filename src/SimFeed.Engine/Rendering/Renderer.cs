@@ -15,7 +15,7 @@ namespace SimFeed.Engine.Rendering;
 public readonly record struct EntityInstance(EntityModel Model, ILtpConversionContext Frame, Attitude Attitude, Vector3 Size, Vector3 Color, bool Solid = false, Vector3 Secondary = default);
 
 /// <summary>How to draw one frame.</summary>
-public readonly record struct RenderSettings(int Width, int Height, double Scale, int Samples, LightingMode Lighting, CameraSensor Sensor = CameraSensor.Visible, Atmosphere Atmosphere = default);
+public readonly record struct RenderSettings(int Width, int Height, double Scale, int Samples, LightingMode Lighting, CameraSensor Sensor = CameraSensor.Visible, Atmosphere Atmosphere = default, SimpleLevel Level = SimpleLevel.Detailed);
 
 /// <summary>
 /// The sun and the clouds of one frame. Sun points to the sun, and CloudHeight is above the camera, both in the camera's
@@ -38,6 +38,7 @@ public sealed unsafe class Renderer : IDisposable
     readonly GL _gl;
     readonly EngineOptions _options;
     readonly bool _simple;
+    readonly uint _box, _plainGround, _plainPart, _plainSampler;
     readonly uint _scene, _shadow, _sky, _overlay, _nv12, _empty;
     readonly uint _shadowMap, _cloudNoise;
     readonly uint[] _shadowBuffers = new uint[Cascades];
@@ -63,6 +64,8 @@ public sealed unsafe class Renderer : IDisposable
         public uint SceneBuffer, SceneColor, SceneDepth;
         public uint OutputBuffer, Output, VideoBuffer, Video;
         public int SceneWidth, SceneHeight, Width, Height;
+        /// <summary>The scene is drawn into the output itself.</summary>
+        public bool IsDirect;
     }
 
     public string Gpu { get; }
@@ -73,6 +76,17 @@ public sealed unsafe class Renderer : IDisposable
         (_gl, _options, _simple) = (gl, options, options.Render.DrawsSimply);
         Gpu = gl.GetStringS(StringName.Renderer) ?? "";
         _scene = Program(Shaders.SceneVertex, Shaders.SceneFragment);
+        if (_simple)
+        {
+            _box = Program(Shaders.PlainVertex, Shaders.PlainFragment);
+            _plainGround = Program(Shaders.PlainVertex, Shaders.PlainFragment, "GROUND");
+            _plainPart = Program(Shaders.PlainVertex, Shaders.PlainFragment, "GROUND", "CUT");
+            _plainSampler = gl.GenSampler();
+            gl.SamplerParameter(_plainSampler, SamplerParameterI.MinFilter, (int)GLEnum.LinearMipmapNearest);
+            gl.SamplerParameter(_plainSampler, SamplerParameterI.MagFilter, (int)GLEnum.Linear);
+            gl.SamplerParameter(_plainSampler, SamplerParameterI.WrapS, (int)GLEnum.ClampToEdge);
+            gl.SamplerParameter(_plainSampler, SamplerParameterI.WrapT, (int)GLEnum.ClampToEdge);
+        }
         _shadow = Program(Shaders.SceneVertex, Shaders.ShadowFragment);
         _sky = Program(Shaders.ScreenVertex, Shaders.SkyFragment);
         _overlay = Program(Shaders.OverlayVertex, Shaders.OverlayFragment);
@@ -119,7 +133,7 @@ public sealed unsafe class Renderer : IDisposable
     {
         var mesh = tile.Mesh!;
         tile.VertexArray = MeshArray(mesh, out tile.VertexBuffer, out tile.IndexBuffer);
-        tile.IndexCount = mesh.Indices.Count;
+        tile.IndexCount = tile.DetailedIndices;
         tile.GpuBytes = mesh.Vertices.Count * (long)Vertex.SizeInBytes + mesh.Indices.Count * 4L;
         tile.Mesh = null;
         if (tile.Picture is not { } picture) return;
@@ -171,6 +185,8 @@ public sealed unsafe class Renderer : IDisposable
         // Row vectors. Y is flipped, so that the first row in memory is the top of the picture.
         var projection = new Matrix4x4(1 / tx, 0, 0, 0, 0, -1 / ty, 0, 0, 0, 0, 0, -1, 0, 0, Near, 0);
         var viewProjection = look * projection;
+        var plain = _simple && settings.Level > SimpleLevel.Detailed;
+        if (plain) settings = settings with { Atmosphere = settings.Atmosphere with { CloudCover = 0 } };
         var air = settings.Atmosphere;
         var sun = air.Sun;
         var shadows = !_simple && settings.Lighting >= LightingMode.EntityShadows && air.Shadows > 0 && air.Sunlight > 0;
@@ -212,14 +228,15 @@ public sealed unsafe class Renderer : IDisposable
         _gl.ActiveTexture(TextureUnit.Texture0);
         // How high something of one metre is in the picture, one metre away.
         var pixels = target.SceneHeight / (2 * ty);
-        DrawTiles(_scene, view, tiles, null, metres => (TreeHeight * pixels / metres, _simple) switch
+        if (plain) DrawPlain(view, viewProjection, tiles, skyline, settings, pixels);
+        else DrawTiles(_scene, view, tiles, null, metres => (TreeHeight * pixels / metres, _simple) switch
         {
             ( < LowestTree, true) => null,
             ( < 50, true) or ( < 9, _) => 2,
             (_, true) or ( < 40, _) => 1,
             _ => 0,
         }, _simple ? LowestBuilding / pixels : 0);
-        DrawSkyline(view, skyline);
+        if (!plain) DrawSkyline(view, skyline);
         DrawEntities(_scene);
         // On a processor, what the world hides of the sky is not worth drawing first.
         if (_simple) DrawSky(view, right * tx, up * -ty, settings, onlyBehind: true);
@@ -228,13 +245,85 @@ public sealed unsafe class Renderer : IDisposable
         if (settings.Samples > 1 && (target.SceneWidth != target.Width || target.SceneHeight != target.Height))
             throw new InvalidOperationException("A scaled picture cannot be antialiased.");   // OpenGL cannot do both in one copy
         _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, target.OutputBuffer);
-        _gl.BlitFramebuffer(0, 0, target.SceneWidth, target.SceneHeight, 0, 0, target.Width, target.Height, ClearBufferMask.ColorBufferBit,
+        if (!target.IsDirect) _gl.BlitFramebuffer(0, 0, target.SceneWidth, target.SceneHeight, 0, 0, target.Width, target.Height, ClearBufferMask.ColorBufferBit,
             target.SceneWidth == target.Width ? BlitFramebufferFilter.Nearest : BlitFramebufferFilter.Linear);
 
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, target.OutputBuffer);
         _gl.Viewport(0, 0, (uint)target.Width, (uint)target.Height);
         _gl.Disable(EnableCap.DepthTest);
         DrawCredits(target);
+    }
+
+    /// <summary>The ground and the buildings of the faster levels of the simple picture. It leaves the scene's program in use.</summary>
+    void DrawPlain(in SceneView view, Matrix4x4 viewProjection, IReadOnlyList<DrawnTile> tiles, IReadOnlyList<SkylinePart> skyline, in RenderSettings settings, float pixels)
+    {
+        FindVisible(view, tiles, null);
+        // Heat is worked out in the scene's own program, which can draw all of this too.
+        var heat = settings.Sensor != CameraSensor.Visible;
+        if (settings.Level < SimpleLevel.Ground)
+        {
+            var lowest = (settings.Level == SimpleLevel.Boxes ? 5 : 16) / pixels;
+            var program = Start(_box, view, settings);
+            foreach (var (drawn, model) in _visible) Boxes(program, drawn.Tile, model);
+            foreach (var (tile, _) in skyline) Boxes(program, tile, tile.Frame.MatrixTo(view.Camera));
+
+            void Boxes(uint program, SceneTile tile, Matrix4x4 model)
+            {
+                var count = tile.BoxesAbove(lowest * Math.Max(model.Translation.Length() - (float)tile.Space.Reach, 0));
+                if (count > 0) Range(program, tile, model, tile.BoxStart, count);
+            }
+        }
+        _gl.BindSampler(0, _plainSampler);
+        var ground = Start(_plainGround, view, settings);
+        foreach (var (drawn, model) in _visible) if (drawn.IsWhole) Ground(ground, drawn.Tile, model);
+        ground = Start(_plainPart, view, settings);
+        for (var i = 0; i < 4; i++) _gl.Enable(EnableCap.ClipDistance0 + i);
+        foreach (var (drawn, model) in _visible)
+        {
+            if (drawn.IsWhole) continue;
+            Set(ground, "uPart", drawn.Corners);
+            Ground(ground, drawn.Tile, model);
+        }
+        for (var i = 0; i < 4; i++) _gl.Disable(EnableCap.ClipDistance0 + i);
+        _gl.BindSampler(0, 0);
+        _gl.UseProgram(_scene);
+        Set(_scene, "uPart", new Vector4(-1e6f, -1e6f, 1e6f, 1e6f));
+        // Bridges have no simpler form.
+        Set(_scene, "uInstanced", 0);
+        Set(_scene, "uKind", 0);
+        foreach (var (drawn, model) in _visible)
+            if (drawn.Tile.FixedIndices > drawn.Tile.TerrainIndices) Range(_scene, drawn.Tile, model, drawn.Tile.TerrainIndices, drawn.Tile.FixedIndices - drawn.Tile.TerrainIndices);
+
+        uint Start(uint program, in SceneView view, in RenderSettings settings)
+        {
+            if (heat)
+            {
+                Set(_scene, "uInstanced", 0);
+                Set(_scene, "uKind", 0);
+                return _scene;
+            }
+            _gl.UseProgram(program);
+            Set(program, "uViewProjection", viewProjection);
+            Set(program, "uSun", settings.Atmosphere.Sun);
+            Set(program, "uSunlight", settings.Atmosphere.Sunlight);
+            Set(program, "uSight", (float)view.Sight);
+            Set(program, "uGround", 0);
+            return program;
+        }
+
+        void Ground(uint program, SceneTile tile, Matrix4x4 model)
+        {
+            _gl.BindTexture(TextureTarget.Texture2D, tile.Texture);
+            Range(program, tile, model, tile.PlainGroundStart, tile.BoxStart - tile.PlainGroundStart);
+        }
+
+        void Range(uint program, SceneTile tile, Matrix4x4 model, int start, int count)
+        {
+            Set(program, "uModel", model);
+            Set(program, "uTileSize", (float)tile.Key.GroundSize);
+            _gl.BindVertexArray(tile.VertexArray);
+            _gl.DrawElements(PrimitiveType.Triangles, (uint)count, DrawElementsType.UnsignedInt, (void*)(start * 4L));
+        }
     }
 
     void DrawSky(in SceneView view, Vector3 right, Vector3 down, in RenderSettings settings, bool onlyBehind)
@@ -344,10 +433,9 @@ public sealed unsafe class Renderer : IDisposable
         _gl.Disable(EnableCap.PolygonOffsetFill);
     }
 
-    void DrawTiles(uint program, in SceneView view, IReadOnlyList<DrawnTile> tiles, (Vector3 Center, float Radius)? only, Func<float, int?> treeLevel, float lowest = 0)
+    /// <summary>The tiles in the picture, or those that touch a ball.</summary>
+    void FindVisible(in SceneView view, IReadOnlyList<DrawnTile> tiles, (Vector3 Center, float Radius)? only)
     {
-        Set(program, "uInstanced", 0);
-        Set(program, "uKind", 0);
         _visible.Clear();
         foreach (var drawn in tiles)
         {
@@ -362,6 +450,13 @@ public sealed unsafe class Renderer : IDisposable
         }
         // The nearest first, so that what they hide costs little.
         if (only is null) _visible.Sort((a, b) => a.Model.Translation.LengthSquared().CompareTo(b.Model.Translation.LengthSquared()));
+    }
+
+    void DrawTiles(uint program, in SceneView view, IReadOnlyList<DrawnTile> tiles, (Vector3 Center, float Radius)? only, Func<float, int?> treeLevel, float lowest = 0)
+    {
+        Set(program, "uInstanced", 0);
+        Set(program, "uKind", 0);
+        FindVisible(view, tiles, only);
         foreach (var (drawn, model) in _visible)
         {
             var tile = drawn.Tile;
@@ -582,15 +677,18 @@ public sealed unsafe class Renderer : IDisposable
         var key = (s.Width, s.Height, w, h, samples);
         if (_targets.TryGetValue(key, out var t)) return t;
         t = new() { SceneWidth = w, SceneHeight = h, Width = s.Width, Height = s.Height };
-        t.SceneColor = Storage(InternalFormat.Rgba8);
+        t.Output = Texture(s.Width, s.Height, InternalFormat.Rgba8, PixelFormat.Rgba, PixelType.UnsignedByte, TextureMinFilter.Linear);
+        t.OutputBuffer = ColorBuffer(t.Output);
+        // On a processor, copying a picture takes a noticeable time, so it is drawn where it is needed when it can be.
+        t.IsDirect = _simple && !scaled && samples == 1;
+        if (!t.IsDirect) t.SceneColor = Storage(InternalFormat.Rgba8);
         t.SceneDepth = Storage(InternalFormat.DepthComponent32f);
         t.SceneBuffer = _gl.GenFramebuffer();
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, t.SceneBuffer);
-        _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, RenderbufferTarget.Renderbuffer, t.SceneColor);
+        if (t.IsDirect) _gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D, t.Output, 0);
+        else _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, RenderbufferTarget.Renderbuffer, t.SceneColor);
         _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment, RenderbufferTarget.Renderbuffer, t.SceneDepth);
         Verify();
-        t.Output = Texture(s.Width, s.Height, InternalFormat.Rgba8, PixelFormat.Rgba, PixelType.UnsignedByte, TextureMinFilter.Linear);
-        t.OutputBuffer = ColorBuffer(t.Output);
         t.Video = Texture(s.Width, s.Height * 3 / 2, InternalFormat.R8, PixelFormat.Red, PixelType.UnsignedByte, TextureMinFilter.Nearest);
         t.VideoBuffer = ColorBuffer(t.Video);
         return _targets[key] = t;
@@ -757,12 +855,12 @@ public sealed unsafe class Renderer : IDisposable
         return t;
     }
 
-    uint Program(string vertex, string fragment)
+    uint Program(string vertex, string fragment, params string[] defines)
     {
         uint Shader(ShaderType type, string source)
         {
             var s = _gl.CreateShader(type);
-            _gl.ShaderSource(s, _simple ? source.Replace("#version 450 core", "#version 450 core\n#define SIMPLE") : source);
+            _gl.ShaderSource(s, defines.Length > 0 || _simple ? source.Replace("#version 450 core", "#version 450 core" + string.Concat(defines.Append("SIMPLE").Select(d => $"\n#define {d}"))) : source);
             _gl.CompileShader(s);
             if (_gl.GetShader(s, ShaderParameterName.CompileStatus) == 0) throw new InvalidOperationException($"{type}: {_gl.GetShaderInfoLog(s)}");
             return s;

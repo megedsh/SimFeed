@@ -166,18 +166,26 @@ public sealed class SceneTile
     }
 
     /// <summary>Metres that simple ground may be off, as a share of the tile's size: a pixel or two in a small video.</summary>
-    const double GroundTolerance = 0.002;
+    const double GroundTolerance = 0.002, PlainTolerance = 0.006;
     /// <summary>How many cells of <see cref="Heights"/> each square of the drawn ground is wide.</summary>
     public int GroundStep { get; private set; } = 1;
+    /// <summary>The same for the coarser ground of the faster levels.</summary>
+    public int PlainStep { get; private set; } = 1;
 
     /// <summary>Draws the ground with a quarter of the triangles, and flat ground with fewer still. Nothing may have asked for a height before.</summary>
     public void SimplifyGround()
     {
-        var tolerance = Key.GroundSize * GroundTolerance;
-        for (GroundStep = 16; GroundStep > 2; GroundStep /= 2)
-            if (Fits()) return;
+        PlainStep = Largest(PlainTolerance, 4);
+        GroundStep = Largest(GroundTolerance, 2);
 
-        bool Fits()
+        int Largest(double share, int smallest)
+        {
+            for (GroundStep = 16; GroundStep > smallest; GroundStep /= 2)
+                if (Fits(Key.GroundSize * share)) break;
+            return GroundStep;
+        }
+
+        bool Fits(double tolerance)
         {
             for (var y = 0; y < Posts; y++)
                 for (var x = 0; x < Posts; x++)
@@ -189,17 +197,29 @@ public sealed class SceneTile
     /// <summary>For buildings from tall to low: how many triangle corners there are down to each height.</summary>
     public readonly List<(float Height, int IndexCount)> Steps = [];
 
+    /// <summary>
+    /// For the faster levels of the simple picture, after everything else in the mesh: a coarser ground, and then the
+    /// buildings as boxes, from tall to low, with where each height ends.
+    /// </summary>
+    public int PlainGroundStart, BoxStart;
+    public readonly List<(float Height, int IndexCount)> Boxes = [];
+
+    /// <summary>How many triangle corners the boxes have that are at least this high.</summary>
+    public int BoxesAbove(double height) => Count(Boxes, height) is > 0 and var end ? end - BoxStart : 0;
+
     /// <summary>The triangle corners of all buildings that are at least this high.</summary>
-    public int CountAbove(double height)
+    public int CountAbove(double height) => Count(Steps, height) is > 0 and var end ? end : FixedIndices;
+
+    static int Count(List<(float Height, int IndexCount)> steps, double height)
     {
-        int low = 0, high = Steps.Count;
+        int low = 0, high = steps.Count;
         while (low < high)
         {
             var middle = (low + high) / 2;
-            if (Steps[middle].Height >= height) low = middle + 1;
+            if (steps[middle].Height >= height) low = middle + 1;
             else high = middle;
         }
-        return low == 0 ? FixedIndices : Steps[low - 1].IndexCount;
+        return low == 0 ? 0 : steps[low - 1].IndexCount;
     }
 
     // Taken by the renderer when it uploads the tile.
@@ -207,6 +227,8 @@ public sealed class SceneTile
     /// <summary>With its buildings and trees.</summary>
     public TileSpace Space { get; set; }
     public int TerrainIndices;
+    /// <summary>All of the mesh except <see cref="PlainGroundStart"/> and what follows it.</summary>
+    public int DetailedIndices;
     /// <summary>What is drawn however far away it is, before the buildings of <see cref="Steps"/>.</summary>
     public int FixedIndices;
     /// <summary>The ground. Buildings that are far away have none.</summary>

@@ -225,7 +225,7 @@ public sealed partial class RenderService(
     RenderSettings Settings(MountInfo info)
     {
         var q = _governor.Current;
-        return new(info.Width, info.Height, q.Scale, q.Samples, q.Lighting);
+        return new(info.Width, info.Height, q.Scale, q.Samples, q.Lighting, Level: q.Level);
     }
 
     /// <summary>Draws what a mount's camera sees. False when the mount is gone.</summary>
@@ -367,7 +367,7 @@ public sealed partial class RenderService(
             {
                 var world = ViewOf(r.World);
                 var info = r.World.Repo.QuerySingle(r.MountId)?.RefreshComponent<MountInfo>() ?? throw new WorldException(404, "The mount was removed.");
-                var settings = new RenderSettings(info.Width, info.Height, 1, options.Render.MostSamples, options.Render.BestLighting);   // always at full quality
+                var settings = new RenderSettings(info.Width, info.Height, 1, options.Render.MostSamples, options.Render.BestLighting, Level: options.Render.SimpleLevel);   // always at full quality
                 if (!DrawCamera(world, r.MountId, settings, renderer, scene, now)) throw new WorldException(404, "The mount was removed.");
                 if (scene.Pending > 0 && now < r.Deadline) continue;
                 using var picture = renderer.ReadPicture(settings);

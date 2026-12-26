@@ -4,6 +4,8 @@
 
 Your software moves things, and SimFeed streams what the cameras see, anywhere on Earth.
 
+**[API documentation](https://megedsh.github.io/SimFeed/)** · [Guide](docs/guide.md)
+
 ![A camera on a racing drone, with a flight HUD](docs/images/flight.gif)
 
 | Surveillance, thermal and tracking | Scenario playback |
@@ -21,11 +23,12 @@ Your software moves things, and SimFeed streams what the cameras see, anywhere o
 - Any place on Earth, built from OpenStreetMap and open elevation data.
 - RTSP and WebRTC video.
 - A separate world for each exercise or trainee.
-- [Vehicles, aircraft, ships, people and birds](docs/guide.md#entity-models).
-- [Pan, tilt and zoom](docs/guide.md#point-by-azimuth-and-elevation) and [entity tracking](docs/guide.md#track-an-entity).
-- [Thermal camera](docs/guide.md#thermal-camera).
-- [Weather, sun and shadows](docs/guide.md#weather) for each camera.
-- [Labels, boxes and a flight HUD](docs/guide.md#http) in the video.
+- [Vehicles, aircraft, ships, people and birds](https://megedsh.github.io/SimFeed/add-entity.html).
+- [Pan, tilt and zoom](https://megedsh.github.io/SimFeed/point-camera.html) and [entity tracking](https://megedsh.github.io/SimFeed/track.html).
+- [Thermal camera](https://megedsh.github.io/SimFeed/point-camera.html).
+- [Weather, sun and shadows](https://megedsh.github.io/SimFeed/point-camera.html) for each camera.
+- [Labels and boxes](https://megedsh.github.io/SimFeed/entity-overlays.html) and a [flight HUD](https://megedsh.github.io/SimFeed/camera-overlays.html) in the video.
+- [Runs without a graphics card](docs/guide.md#without-a-graphics-card) on Linux, with scaled-down graphics.
 - [C# and TypeScript clients](docs/guide.md#use-it).
 
 ## Run it
@@ -36,6 +39,11 @@ With the .NET 10 SDK, OpenGL 4.5 and ffmpeg ([details](docs/guide.md#run-it)):
 dotnet run -c Release --project src/SimFeed.Server
 ```
 
+## Documentation
+
+- **[API documentation](https://megedsh.github.io/SimFeed/)**: every message, its fields, and pictures of what it changes. A running server has it too, at <http://localhost:8080/docs/>.
+- [Guide](docs/guide.md): setup, the C# and TypeScript clients, and running without a graphics card.
+
 ## AI skills
 
 Skills that teach your AI coding assistant to work with SimFeed, so you can ask it in plain words:
@@ -45,11 +53,6 @@ Skills that teach your AI coding assistant to work with SimFeed, so you can ask 
 - [Test](skills/simfeed-scenarios/SKILL.md): write scenarios in your language and check the results.
 
 [How to install them, with prompt examples](docs/ai-skills.md).
-
-## Documentation
-
-- [API and guide](docs/guide.md#use-it)
-- The API reference with pictures: <https://megedsh.github.io/SimFeed/>. A running server has it too, at <http://localhost:8080/docs/>.
 
 ## Good to know
 

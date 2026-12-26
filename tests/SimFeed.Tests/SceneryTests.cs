@@ -117,6 +117,18 @@ public class SimplePictureTests
     }
 
     [Fact]
+    public void A_box_lies_along_the_walls_and_is_as_large_as_the_building()
+    {
+        static float Size(Vector2[] r) => Enumerable.Range(0, r.Length).Sum(i => r[i].X * r[(i + 1) % r.Length].Y - r[(i + 1) % r.Length].X * r[i].Y) / 2;
+        Vector2[] corner = [new(0, 0), new(10, 0), new(10, 4), new(4, 4), new(4, 10), new(0, 10)];
+        var turn = Matrix3x2.CreateRotation(0.4f);
+        var box = TileBuilder.BoxAround(Array.ConvertAll(corner, p => Vector2.Transform(p, turn)));
+        Assert.Equal(Size(corner), Size(box), 0.01f);   // also not turned inside out
+        var side = Vector2.Normalize(box[1] - box[0]);
+        Assert.Contains(new[] { 0.4f, 0.4f + MathF.PI / 2, 0.4f - MathF.PI / 2, 0.4f - MathF.PI }, a => Vector2.Distance(side, new(MathF.Cos(a), MathF.Sin(a))) < 0.001f);
+    }
+
+    [Fact]
     public void Only_the_buildings_that_are_high_enough_are_drawn_far_away()
     {
         var tile = Tile((_, _) => 0);

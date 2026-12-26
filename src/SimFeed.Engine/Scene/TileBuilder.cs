@@ -130,7 +130,11 @@ public sealed class TileBuilder(EngineOptions options, TileDownloader downloader
             if (bridges is not null) new BridgeBuilder(mesh, tile, area, bridges).AddAll();
             tile.FixedIndices = mesh.Indices.Count;
             AddFromTall(mesh, tile, buildings.Select(b => (Height(b), (Action)(() => AddBuildings(mesh, tile, area, b, facts, mapTile, bridges!.Towers, coarse: CoarseMetres(key.Z))))));
+            tile.DetailedIndices = tile.PlainGroundStart = mesh.Indices.Count;
+            AddPlainGround(mesh, tile);
+            AddBoxes(mesh, tile, area, buildings, bridges?.Towers);
         }
+        if (!options.Render.DrawsSimply) tile.DetailedIndices = mesh.Indices.Count;
         tile.Mesh = mesh;
         tile.Space = TileSpace.Of(mesh, key.GroundSize) with { Relief = inner.Max() - inner.Min() };
         tile.TreeInstances = options.Render.Trees && key.Z > TownZoom ? TreePlanter.Plant(map, tile, area, options.Render.TreeDensity, colors, (float)options.Imagery.Strength) : [];
@@ -440,9 +444,107 @@ public sealed class TileBuilder(EngineOptions options, TileDownloader downloader
             .Select(b => (Height: Height(b), Add: (Action)(() => AddBuildings(mesh, tile, area, b, facts, mapTile, bridges.Towers, foundations: false, coarse: options.Render.DrawsSimply ? CoarseMetres(TownZoom) : 0))))
             .Concat(new BridgeBuilder(mesh, tile, area, bridges).Parts());
         AddFromTall(mesh, tile, parts.Where(p => p.Height >= Skyline.LowestBuilding));
+        tile.DetailedIndices = mesh.Indices.Count;
+        if (options.Render.DrawsSimply) AddBoxes(mesh, tile, area, mapTile.Map.GetValueOrDefault("building", []).Where(b => Height(b) >= Skyline.LowestBuilding), bridges.Towers);
         tile.Mesh = mesh;
         tile.Space = TileSpace.Of(mesh, key.GroundSize);
         return tile;
+    }
+
+    /// <summary>The ground again, with fewer of the same corners.</summary>
+    static void AddPlainGround(MeshData mesh, SceneTile tile)
+    {
+        int posts = Cells / tile.GroundStep + 1, step = tile.PlainStep / tile.GroundStep;
+        for (var y = 0; y < posts - 1; y += step)
+            for (var x = 0; x < posts - 1; x += step)
+            {
+                uint i = (uint)(y * posts + x), right = i + (uint)step, below = i + (uint)(step * posts), across = below + (uint)step;
+                mesh.Indices.AddRange([i, right, across, i, across, below]);
+            }
+        for (var side = 0; side < 4; side++)
+            for (var k = 0; k < posts - 1; k += step)
+            {
+                // Corners on the edge and below it take turns.
+                uint i = (uint)(posts * posts + (side * posts + k) * 2), next = i + (uint)step * 2;
+                mesh.Indices.AddRange([i, i + 1, next + 1, i, next + 1, next]);
+            }
+    }
+
+    /// <summary>Every building as one box, from tall to low.</summary>
+    static void AddBoxes(MeshData mesh, SceneTile tile, MapArea area, IEnumerable<MapFeature> buildings, IReadOnlySet<ShapeId>? towers)
+    {
+        tile.BoxStart = mesh.Indices.Count;
+        foreach (var b in buildings.Where(b => b.Kind == GeometryKind.Polygon && !b.Flag("hide_3d")).OrderByDescending(Height))
+        {
+            foreach (var ring in b.Parts)
+            {
+                // Holes run the other way, and get none.
+                if (ring.Length < 3 || Area(ring) <= 0 || towers?.Contains(ShapeId.Of(ring)) == true || !area.Owns(ring.Aggregate(Vector2.Zero, (x, y) => x + y) / ring.Length)) continue;
+                AddBox(mesh, tile, BoxAround(Array.ConvertAll(ring, area.ToTile)), Height(b), (float)b.Number("render_min_height"), b.Text("colour"), ring.Length);
+            }
+            var step = (Height(b), mesh.Indices.Count);
+            if (tile.Boxes.Count > 0 && tile.Boxes[^1].Height == step.Item1) tile.Boxes[^1] = step;
+            else tile.Boxes.Add(step);
+        }
+    }
+
+    /// <summary>The corners of the smallest rectangle along one of the walls, made as large as the building itself.</summary>
+    public static Vector2[] BoxAround(Vector2[] ring)
+    {
+        var best = (Size: float.MaxValue, Along: Vector2.UnitX, Low: Vector2.Zero, High: Vector2.Zero);
+        for (var i = 0; i < ring.Length; i++)
+        {
+            var way = ring[(i + 1) % ring.Length] - ring[i];
+            if (way.LengthSquared() == 0) continue;
+            var along = Vector2.Normalize(way);
+            Vector2 low = new(float.MaxValue), high = new(float.MinValue);
+            foreach (var p in ring)
+            {
+                var q = new Vector2(Vector2.Dot(p, along), along.X * p.Y - along.Y * p.X);
+                (low, high) = (Vector2.Min(low, q), Vector2.Max(high, q));
+            }
+            var size = (high.X - low.X) * (high.Y - low.Y);
+            if (size < best.Size) best = (size, along, low, high);
+        }
+        var share = best.Size > 0 ? MathF.Sqrt(Math.Clamp(Math.Abs(Area(ring)) / 2 / best.Size, 0.25f, 1)) : 1;
+        Vector2 middle = (best.Low + best.High) / 2, half = (best.High - best.Low) / 2 * share;
+        return [At(-half.X, -half.Y), At(half.X, -half.Y), At(half.X, half.Y), At(-half.X, half.Y)];
+
+        Vector2 At(float x, float y)
+        {
+            var q = middle + new Vector2(x, y);
+            return best.Along * q.X + new Vector2(-best.Along.Y, best.Along.X) * q.Y;
+        }
+    }
+
+    static void AddBox(MeshData mesh, SceneTile tile, Vector2[] corners, float height, float bottom, string color, int ringLength)
+    {
+        var grounds = corners.Select(c => tile.HeightAt(c.X, c.Y)).ToArray();
+        float top = grounds.Average() + Math.Max(height, bottom + 1), foot = bottom > 0 ? grounds.Average() + bottom : grounds.Min() - 1;
+        var (wall, _, roof) = BuildingColors.For(color, height, ringLength);
+        Vector3 At(Vector2 p, float altitude)
+        {
+            var (lat, lon) = tile.Key.ToGeo(p.X, p.Y);
+            return tile.Frame.LlaToLtp(new(lat, lon, altitude)).ToVector3();
+        }
+        var low = Array.ConvertAll(corners, c => At(c, foot));
+        var high = Array.ConvertAll(corners, c => At(c, top));
+        for (var i = 0; i < 4; i++)
+        {
+            var next = (i + 1) % 4;
+            var along = low[next] - low[i];
+            if (along.LengthSquared() < 0.0025f) continue;
+            var normal = Vector3.Normalize(new(-along.Y, along.X, 0));
+            Quad(low[i], low[next], high[next], high[i], normal, wall);
+        }
+        Quad(high[0], high[1], high[2], high[3], Vector3.UnitZ, roof);
+
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal, uint paint)
+        {
+            var i = (uint)mesh.Vertices.Count;
+            foreach (var p in (ReadOnlySpan<Vector3>)[a, b, c, d]) mesh.Vertices.Add(new(p, normal, default, paint));
+            mesh.Indices.AddRange([i, i + 1, i + 2, i, i + 2, i + 3]);
+        }
     }
 
     static float Height(MapFeature building) => (float)building.Number("render_height", 5);

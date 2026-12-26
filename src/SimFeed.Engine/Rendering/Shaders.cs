@@ -358,6 +358,63 @@ static class Shaders
         }
         """;
 
+    /// <summary>
+    /// For the ground and the boxes of the faster levels of the simple picture. Light and haze are worked out for corners
+    /// and not for pixels. GROUND: with the picture of the ground. CUT: only a part of a tile.
+    /// </summary>
+    public const string PlainVertex = """
+        #version 450 core
+        layout(location = 0) in vec3 aPosition;
+        layout(location = 1) in vec3 aNormal;
+        layout(location = 2) in vec2 aUv;
+        layout(location = 3) in vec4 aColor;
+        uniform mat4 uModel, uViewProjection;
+        uniform vec3 uSun;
+        uniform vec4 uPart;
+        uniform float uSight, uSunlight;
+        out vec4 vLight;
+        #ifdef GROUND
+        out vec2 vUv;
+        #endif
+        void main() {
+            vec4 p = uModel * vec4(aPosition, 1.0);
+            vec3 n = mat3(uModel) * aNormal;
+            vec3 light = mix(vec3(0.34, 0.33, 0.31), vec3(0.50, 0.54, 0.61), n.z * 0.5 + 0.5) + vec3(0.72, 0.68, 0.60) * max(dot(n, uSun), 0.0) * uSunlight;
+            float q = length(p.xyz) / uSight, haze = 1.0 - exp(-4.0 * q * q);
+            gl_Position = uViewProjection * p;
+            #ifdef GROUND
+            vUv = aUv;
+            vLight = vec4(light, haze);
+            #else
+            vLight = vec4(mix(aColor.rgb * light, vec3(0.74, 0.80, 0.86), haze), 1.0);
+            // The far sides of a box fall together to nothing.
+            if (dot(n, p.xyz) > 0.0) gl_Position = vec4(0.0);
+            #endif
+            #ifdef CUT
+            gl_ClipDistance[0] = aUv.x - uPart.x;
+            gl_ClipDistance[1] = aUv.y - uPart.y;
+            gl_ClipDistance[2] = uPart.z - aUv.x;
+            gl_ClipDistance[3] = uPart.w - aUv.y;
+            #endif
+        }
+        """;
+
+    public const string PlainFragment = """
+        #version 450 core
+        in vec4 vLight;
+        out vec4 oColor;
+        #ifdef GROUND
+        in vec2 vUv;
+        uniform sampler2D uGround;
+        void main() {
+            vec4 g = texture(uGround, vUv);
+            oColor = vec4(mix(g.rgb / max(g.a, 0.01) * vLight.rgb, vec3(0.74, 0.80, 0.86), vLight.a), 1.0);
+        }
+        #else
+        void main() { oColor = vLight; }
+        #endif
+        """;
+
     public const string ShadowFragment = """
         #version 450 core
         void main() {}

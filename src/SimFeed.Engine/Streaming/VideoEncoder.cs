@@ -117,7 +117,8 @@ public sealed class VideoEncoder : IDisposable
         {
             // No B-frames anywhere: WebRTC does not support them, and they add delay.
             "h264_nvenc" => ["-preset", "p5", "-tune", "ll", "-rc", "cbr", "-spatial-aq", "1", "-bf", "0", "-delay", "0", "-zerolatency", "1", "-profile:v", "high", "-forced-idr", "1"],
-            "libx264" => ["-preset", "veryfast", "-tune", "zerolatency", "-bf", "0", "-pix_fmt", "yuv420p", "-profile:v", "high"],
+            // When the processor also draws, it has no time for the best compression.
+            "libx264" => ["-preset", options.Render.DrawsSimply ? "superfast" : "veryfast", "-tune", "zerolatency", "-bf", "0", "-pix_fmt", "yuv420p", "-profile:v", "high"],
             "h264_qsv" => ["-preset", "veryfast", "-bf", "0", "-async_depth", "1"],
             "h264_amf" => ["-usage", "ultralowlatency", "-bf", "0"],
             "libopenh264" => ["-pix_fmt", "yuv420p"],
